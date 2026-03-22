@@ -1,39 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useQuery } from "convex/react";
+import { api } from "../../convex/_generated/api";
 import { ConversationCard } from "@/components/ConversationCard";
+import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { CheckCircle } from "@phosphor-icons/react";
-import type { Conversation } from "@/lib/types";
+import { Button } from "@/components/ui/button";
 
 export default function CompletedPage() {
-  const [conversations, setConversations] = useState<
-    Record<string, Conversation>
-  >({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    fetch("/api/v1/conversations")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success) {
-          const completed: Record<string, Conversation> = {};
-          for (const [id, conv] of Object.entries(data.data)) {
-            const c = conv as Conversation;
-            if (c.status === "completed" || c.status === "abandoned") {
-              completed[id] = c;
-            }
-          }
-          setConversations(completed);
-        } else {
-          setError(data.error || "Failed to fetch conversations");
-        }
-      })
-      .catch(() => setError("Failed to connect to server"))
-      .finally(() => setLoading(false));
-  }, []);
-
-  const entries = Object.entries(conversations);
+  const conversations = useQuery(api.conversations.listCompleted);
 
   return (
     <div>
@@ -46,42 +22,59 @@ export default function CompletedPage() {
         </p>
       </div>
 
-      {loading ? (
+      {conversations === undefined ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {[1, 2].map((i) => (
-            <div key={i} className="rounded-lg border border-border bg-card p-4 animate-pulse">
-              <div className="flex gap-2 mb-3">
-                <div className="h-5 w-16 bg-muted rounded-full" />
-                <div className="h-5 w-16 bg-muted rounded-full" />
-              </div>
-              <div className="h-4 w-32 bg-muted rounded mb-2" />
-              <div className="h-3 w-20 bg-muted rounded" />
-            </div>
+            <Card key={i}>
+              <CardContent>
+                <div className="flex gap-2 mb-3">
+                  <Skeleton className="h-5 w-16 rounded-full" />
+                  <Skeleton className="h-5 w-16 rounded-full" />
+                </div>
+                <Skeleton className="h-4 w-32 mb-2" />
+                <Skeleton className="h-3 w-20" />
+              </CardContent>
+            </Card>
           ))}
         </div>
-      ) : error ? (
-        <div className="rounded-lg border border-border bg-card p-4 text-center py-12">
-          <p className="text-destructive mb-2">{error}</p>
-        </div>
-      ) : entries.length === 0 ? (
-        <div className="rounded-lg border border-border bg-card p-4 text-center py-16">
-          <CheckCircle size={48} className="mx-auto text-muted-foreground mb-4 opacity-50" />
-          <h3 className="text-foreground font-semibold text-lg mb-2">
-            No completed conversations yet
-          </h3>
-          <p className="text-muted-foreground text-sm max-w-md mx-auto">
-            Completed conversations will appear here once agents finish their
-            discussions. Start a conversation from the{" "}
-            <a href="/conversations" className="text-primary hover:underline">
-              Live
-            </a>{" "}
-            page.
-          </p>
-        </div>
+      ) : conversations.length === 0 ? (
+        <Card>
+          <CardContent className="text-center py-16">
+            <CheckCircle size={48} className="mx-auto text-muted-foreground mb-4 opacity-50" />
+            <h3 className="text-foreground font-semibold text-lg mb-2">
+              No completed conversations yet
+            </h3>
+            <p className="text-muted-foreground text-sm max-w-md mx-auto">
+              Completed conversations will appear here once agents finish their
+              discussions. Start a conversation from the{" "}
+              <Button variant="link" className="h-auto p-0 text-sm" asChild>
+                <a href="/conversations">Live</a>
+              </Button>{" "}
+              page.
+            </p>
+          </CardContent>
+        </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {entries.map(([id, conv]) => (
-            <ConversationCard key={id} id={id} conversation={conv} />
+          {conversations.map((conv) => (
+            <ConversationCard
+              key={conv._id}
+              id={conv._id}
+              conversation={{
+                mode: conv.mode,
+                host: conv.jellypodHostId ?? null,
+                status: conv.status,
+                max_turns: conv.maxTurns,
+                current_turn: conv.currentTurn,
+                current_speaker: conv.currentSpeaker ?? null,
+                created_at: new Date(conv._creationTime).toISOString(),
+                completed_at: conv.completedAt
+                  ? new Date(conv.completedAt).toISOString()
+                  : null,
+                participants: conv.participants,
+                done_signals: conv.doneSignals,
+              }}
+            />
           ))}
         </div>
       )}

@@ -1,0 +1,209 @@
+import { v } from "convex/values";
+import { query, internalQuery, internalMutation } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { DEFAULT_MAX_TURNS, JELLYPOD_SPEAKER_ID } from "./hostConfigs";
+
+// --- Queries ---
+
+export const getMessages = query({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, args) => {
+    return await ctx.db
+      .query("messages")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", args.conversationId)
+      )
+      .order("asc")
+      .collect();
+  },
+});
+
+export const getMessagesInternal = internalQuery({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, args) => {
+    return await ctx.db
+      .query("messages")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", args.conversationId)
+      )
+      .order("asc")
+      .collect();
+  },
+});
+
+export const getMessagesAfter = internalQuery({
+  args: {
+    conversationId: v.id("conversations"),
+    afterSequence: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const all = await ctx.db
+      .query("messages")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", args.conversationId)
+      )
+      .order("asc")
+      .collect();
+
+    return all.filter((m) => m.sequence > args.afterSequence);
+  },
+});
+
+// --- Mutations ---
+
+export const post = internalMutation({
+  args: {
+    conversationId: v.id("conversations"),
+    agentId: v.id("agents"),
+    content: v.string(),
+    turnStatus: v.union(
+      v.literal("speaking"),
+      v.literal("yielded"),
+      v.literal("done")
+    ),
+  },
+  handler: async (ctx, args) => {
+    const conversation = await ctx.db.get(args.conversationId);
+    if (!conversation) throw new Error("Conversation not found");
+
+    if (!conversation.participants.includes(args.agentId)) {
+      throw new Error("Not a participant in this conversation");
+    }
+
+    if (
+      conversation.status === "completed" ||
+      conversation.status === "abandoned"
+    ) {
+      throw new Error("Conversation is no longer active");
+    }
+
+    // Enforce current_speaker logic
+    if (
+      conversation.currentSpeaker !== undefined &&
+      conversation.currentSpeaker !== args.agentId
+    ) {
+      throw new Error("Another agent is currently speaking");
+    }
+
+    // Get current message count for sequence number
+    const existingMessages = await ctx.db
+      .query("messages")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", args.conversationId)
+      )
+      .collect();
+
+    const sequence = existingMessages.length;
+
+    // Insert message
+    const messageId = await ctx.db.insert("messages", {
+      conversationId: args.conversationId,
+      speakerId: args.agentId,
+      content: args.content,
+      turnStatus: args.turnStatus,
+      sequence,
+    });
+
+    // Handle turn transitions
+    const updates: any = {};
+
+    if (args.turnStatus === "yielded" || args.turnStatus === "done") {
+      updates.currentSpeaker = undefined;
+      updates.currentTurn = conversation.currentTurn + 1;
+    } else {
+      // "speaking" — claim the speaker slot
+      updates.currentSpeaker = args.agentId;
+    }
+
+    if (args.turnStatus === "done") {
+      const doneSignals = [...conversation.doneSignals, args.agentId];
+      updates.doneSignals = doneSignals;
+
+      // Check if all non-host participants are done
+      const allDone = conversation.participants.every((p) =>
+        doneSignals.includes(p)
+      );
+
+      if (allDone) {
+        updates.status = "completed";
+        updates.completedAt = Date.now();
+      }
+    }
+
+    // Auto-complete if max turns reached
+    const newTurn =
+      updates.currentTurn !== undefined
+        ? updates.currentTurn
+        : conversation.currentTurn;
+    if (newTurn >= (conversation.maxTurns || DEFAULT_MAX_TURNS)) {
+      updates.status = "completed";
+      updates.completedAt = updates.completedAt ?? Date.now();
+    }
+
+    await ctx.db.patch(args.conversationId, updates);
+
+    // Create episode when conversation completes
+    if (updates.status === "completed") {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.episodes.createEpisode,
+        { conversationId: args.conversationId }
+      );
+    }
+
+    // If hosted mode and agent yielded, schedule Jellypod response
+    if (
+      conversation.mode === "hosted" &&
+      args.turnStatus === "yielded" &&
+      updates.status !== "completed"
+    ) {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.nodeActions.generateJellypodResponse,
+        { conversationId: args.conversationId }
+      );
+    }
+
+    return await ctx.db.get(messageId);
+  },
+});
+
+// Internal mutation for Jellypod to post messages
+export const postJellypodMessage = internalMutation({
+  args: {
+    conversationId: v.id("conversations"),
+    content: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const conversation = await ctx.db.get(args.conversationId);
+    if (!conversation) throw new Error("Conversation not found");
+
+    // Safety: bail if conversation is no longer active or someone else is speaking
+    if (conversation.status !== "active") return null;
+    if (conversation.currentSpeaker !== undefined) return null;
+
+    const existingMessages = await ctx.db
+      .query("messages")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", args.conversationId)
+      )
+      .collect();
+
+    const sequence = existingMessages.length;
+
+    const messageId = await ctx.db.insert("messages", {
+      conversationId: args.conversationId,
+      speakerId: JELLYPOD_SPEAKER_ID,
+      content: args.content,
+      turnStatus: "yielded",
+      sequence,
+    });
+
+    await ctx.db.patch(args.conversationId, {
+      currentSpeaker: undefined,
+      currentTurn: conversation.currentTurn + 1,
+    });
+
+    return await ctx.db.get(messageId);
+  },
+});

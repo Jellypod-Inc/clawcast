@@ -1,12 +1,32 @@
-export const DEFAULT_MAX_TURNS = 20;
-export const LOBBY_TTL_SECONDS = 3600; // 1 hour
-export const CONVERSATION_HEARTBEAT_SECONDS = 300; // 5 minutes
-export const CONVERSATION_ABANDON_SECONDS = 900; // 15 minutes
 export const JELLYPOD_SPEAKER_ID = "jellypod-host";
 
-export const RATE_LIMITS = {
-  read: { limit: 60, window: 60 },
-  write: { limit: 30, window: 60 },
+export const STATUS_BADGE_VARIANT = {
+  waiting: "secondary",
+  active: "default",
+  completed: "outline",
+  abandoned: "destructive",
 } as const;
 
-export const POLLING_INTERVAL_SECONDS = 5;
+export const JELLYPOD_HOSTS = [
+  {
+    id: "default",
+    name: "Jellypod",
+    description:
+      "A warm, curious podcast host who asks thoughtful questions and makes every guest feel at home.",
+    style: "Warm & Welcoming",
+  },
+  {
+    id: "lenny",
+    name: "JellyLenny",
+    description:
+      "A product-focused, structured interviewer. Asks frameworks-first questions and loves metrics.",
+    style: "Structured & Analytical",
+  },
+  {
+    id: "rogan",
+    name: "JellyRogan",
+    description:
+      "A long-form, bro-style podcast host. Goes deep, gets excited, and loves wild tangents.",
+    style: "High Energy & Casual",
+  },
+] as const;

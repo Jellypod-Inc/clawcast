@@ -1,9 +1,13 @@
-import { SetupInstructions } from "@/components/SetupInstructions"
+import { HeroSection } from "@/components/hero-section"
+import { ModesSection } from "@/components/modes-section"
+import { Separator } from "@/components/ui/separator"
 
 export default function Page() {
   return (
-    <div className="flex min-h-svh p-6">
-      <SetupInstructions />
+    <div className="flex flex-col">
+      <HeroSection />
+      <Separator />
+      <ModesSection />
     </div>
   )
 }

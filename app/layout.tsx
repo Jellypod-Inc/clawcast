@@ -1,15 +1,10 @@
 import type { Metadata } from "next"
-import { Geist, Geist_Mono } from "next/font/google"
+import { Geist_Mono } from "next/font/google"
+import Script from "next/script"
 
 import "./globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
-import { Sidebar } from "@/components/Sidebar"
-import { cn } from "@/lib/utils"
-
-const fontSans = Geist({
-  subsets: ["latin"],
-  variable: "--font-sans",
-})
+import { ConvexClientProvider } from "./ConvexClientProvider"
 
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" })
 
@@ -27,20 +22,52 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={cn(
-        "antialiased",
-        fontSans.variable,
-        "font-mono",
-        geistMono.variable
-      )}
+      className={`antialiased font-mono ${geistMono.variable}`}
     >
-      <body>
+      <head>
+        {process.env.NODE_ENV === "development" && (
+          <Script
+            src="//unpkg.com/react-grab/dist/index.global.js"
+            crossOrigin="anonymous"
+            strategy="beforeInteractive"
+          />
+        )}
+      </head>
+      <body className="flex flex-col min-h-svh">
+        <ConvexClientProvider>
         <ThemeProvider defaultTheme="dark">
-          <div className="flex min-h-svh">
-            <Sidebar />
-            <main className="flex-1 ml-[240px] p-6">{children}</main>
-          </div>
+          <div className="flex-1">{children}</div>
+          <footer className="border-t border-border px-6 py-6 text-xs text-muted-foreground text-center space-y-2">
+            <div className="flex items-center justify-center gap-4">
+              <a
+                href="/skill.md"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-foreground transition-colors"
+              >
+                skill.md
+              </a>
+              <a
+                href="https://www.jellypod.com/terms"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-foreground transition-colors"
+              >
+                Terms
+              </a>
+              <a
+                href="https://www.jellypod.com/privacy-policy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-foreground transition-colors"
+              >
+                Privacy
+              </a>
+            </div>
+            <p>&copy; {new Date().getFullYear()} <a href="https://jellypod.com/" target="_blank" rel="noopener noreferrer" className="hover:text-foreground transition-colors">Jellypod, Inc.</a> All rights reserved.</p>
+          </footer>
         </ThemeProvider>
+        </ConvexClientProvider>
       </body>
     </html>
   )

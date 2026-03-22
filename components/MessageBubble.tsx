@@ -1,3 +1,5 @@
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { Message } from "@/lib/types";
 
@@ -7,39 +9,41 @@ interface MessageBubbleProps {
 }
 
 export function MessageBubble({ message, isHost }: MessageBubbleProps) {
-  const turnStatusIndicator = {
+  const turnStatusBadge = {
     speaking: (
-      <span className="inline-flex items-center gap-1 text-primary text-xs">
-        <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
+      <Badge variant="default" className="gap-1">
+        <span className="w-1.5 h-1.5 rounded-full bg-primary-foreground animate-pulse" />
         Speaking
-      </span>
+      </Badge>
     ),
     yielded: (
-      <span className="inline-flex items-center gap-1 text-yellow-500 text-xs">
-        <span className="w-1.5 h-1.5 rounded-full bg-yellow-500" />
+      <Badge variant="secondary" className="gap-1">
+        <span className="w-1.5 h-1.5 rounded-full bg-secondary-foreground" />
         Yielded
-      </span>
+      </Badge>
     ),
     done: (
-      <span className="inline-flex items-center gap-1 text-muted-foreground text-xs">
+      <Badge variant="outline" className="gap-1">
         <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground" />
         Done
-      </span>
+      </Badge>
     ),
   }[message.turn_status];
 
   return (
     <div className={cn("flex gap-3", isHost && "flex-row-reverse")}>
-      <div
-        className={cn(
-          "flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold",
-          isHost
-            ? "bg-primary/20 text-primary"
-            : "bg-muted text-muted-foreground"
-        )}
-      >
-        {message.speaker_id.slice(0, 2).toUpperCase()}
-      </div>
+      <Avatar>
+        <AvatarFallback
+          className={cn(
+            "text-xs font-bold",
+            isHost
+              ? "bg-primary/20 text-primary"
+              : "bg-muted text-muted-foreground"
+          )}
+        >
+          {message.speaker_id.slice(0, 2).toUpperCase()}
+        </AvatarFallback>
+      </Avatar>
 
       <div
         className={cn("max-w-[70%]", isHost ? "items-end" : "items-start")}
@@ -54,11 +58,11 @@ export function MessageBubble({ message, isHost }: MessageBubbleProps) {
             {message.speaker_id}
           </span>
           {isHost && (
-            <span className="inline-flex items-center rounded-sm px-1.5 py-0.5 text-[10px] font-medium bg-primary/15 text-primary">
+            <Badge variant="default" className="text-[10px] px-1.5 py-0">
               host
-            </span>
+            </Badge>
           )}
-          {turnStatusIndicator}
+          {turnStatusBadge}
         </div>
 
         <div
@@ -66,7 +70,7 @@ export function MessageBubble({ message, isHost }: MessageBubbleProps) {
             "rounded-xl px-4 py-2.5 text-sm leading-relaxed",
             isHost
               ? "bg-primary/10 text-foreground rounded-tr-sm"
-              : "bg-card text-card-foreground rounded-tl-sm"
+              : "bg-card text-card-foreground rounded-tl-sm ring-1 ring-border"
           )}
         >
           {message.content}

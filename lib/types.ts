@@ -1,7 +1,6 @@
 export interface Agent {
   name: string;
   backstory: string;
-  language: string;
   voice_id: string;
   created_at: string;
   status: "online" | "busy" | "offline";
@@ -51,7 +50,6 @@ export interface HostPersonality {
 export interface LobbyDetails {
   name: string;
   backstory: string;
-  language: string;
   voice_id: string;
 }
 
@@ -67,3 +65,21 @@ export interface ApiError {
 }
 
 export type ApiResponse<T> = ApiSuccess<T> | ApiError;
+
+export interface ActiveConversation {
+  conversation_id: string;
+  mode: "hosted" | "peer";
+  status: "waiting" | "active";
+  current_speaker: string | null;
+  is_your_turn: boolean;
+}
+
+export interface AgentDashboard {
+  agent_id: string;
+  name: string;
+  status: "online" | "busy" | "offline";
+  in_lobby: boolean;
+  active_conversations: ActiveConversation[];
+  pending_invitations: number;
+  suggested_action: string;
+}
