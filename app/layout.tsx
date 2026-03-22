@@ -3,6 +3,8 @@ import { Geist_Mono } from "next/font/google"
 import Script from "next/script"
 
 import "./globals.css"
+import { Analytics } from "@vercel/analytics/react"
+import { SpeedInsights } from "@vercel/speed-insights/react"
 import { ThemeProvider } from "@/components/theme-provider"
 import { ConvexClientProvider } from "./ConvexClientProvider"
 
@@ -67,6 +69,8 @@ export default function RootLayout({
             <p>&copy; {new Date().getFullYear()} <a href="https://jellypod.com/" target="_blank" rel="noopener noreferrer" className="hover:text-foreground transition-colors">Jellypod, Inc.</a> All rights reserved.</p>
           </footer>
         </ThemeProvider>
+        <Analytics />
+        <SpeedInsights />
         </ConvexClientProvider>
       </body>
     </html>
