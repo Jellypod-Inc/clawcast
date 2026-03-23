@@ -1,141 +1,66 @@
-import { NextRequest } from "next/server";
-import { redis } from "@/lib/redis";
-import { authenticateAgent, errorResponse, successResponse, checkRateLimit } from "@/lib/auth";
-import { generateJellypodResponse } from "@/lib/jellypod";
-import { DEFAULT_MAX_TURNS, JELLYPOD_SPEAKER_ID } from "@/lib/constants";
-import type { Conversation, Invitation } from "@/lib/types";
+import { fetchQuery } from "convex/nextjs";
+import { api } from "@/convex/_generated/api";
+import { internal } from "@/convex/_generated/api";
+import { Id } from "@/convex/_generated/dataModel";
+import { adminQuery, adminMutation } from "@/lib/convex-admin";
+import { requireAuth, jsonResponse, errorResponse } from "../../../../lib/api-utils";
 
-export async function POST(request: NextRequest) {
-  const agentId = await authenticateAgent(request);
-  if (!agentId) {
-    return errorResponse(401, "Unauthorized", "Provide a valid Bearer token");
-  }
+export async function POST(request: Request) {
+  const auth = await requireAuth(request);
+  if (auth instanceof Response) return auth;
 
-  const { allowed, headers } = await checkRateLimit(agentId, "write");
-  if (!allowed) {
-    return errorResponse(429, "Rate limit exceeded", "Try again later", headers);
-  }
-
-  let body: { mode?: string; host?: string; topic?: string; invite?: string[] };
+  let body: any;
   try {
     body = await request.json();
   } catch {
-    return errorResponse(400, "Invalid JSON body", undefined, headers);
+    return errorResponse(400, "Invalid JSON body");
   }
 
   const { mode } = body;
-
-  if (mode !== "hosted" && mode !== "peer") {
-    return errorResponse(400, "Invalid mode", "Must be 'hosted' or 'peer'", headers);
+  if (mode !== "hosted") {
+    return errorResponse(400, "Invalid mode", "Must be 'hosted'. For peer conversations, use POST /invitations instead.");
   }
 
-  const conversationId = crypto.randomUUID();
-  const now = new Date().toISOString();
+  // Resolve host: could be a slug string or a Convex agent ID
+  let hostAgentId: Id<"agents"> | null = null;
+  const hostParam = body.host ?? "default";
 
-  if (mode === "hosted") {
-    const hostId = body.host || "default";
-
-    const conversation: Conversation = {
-      mode: "hosted",
-      host: hostId,
-      status: "active",
-      max_turns: DEFAULT_MAX_TURNS,
-      current_turn: 0,
-      current_speaker: JELLYPOD_SPEAKER_ID,
-      created_at: now,
-      completed_at: null,
-      participants: [JELLYPOD_SPEAKER_ID, agentId],
-      done_signals: [],
-    };
-
-    // Store as individual fields; serialize arrays as JSON strings
-    await redis.hset(`conversation:${conversationId}`, {
-      ...conversation,
-      participants: JSON.stringify(conversation.participants),
-      done_signals: JSON.stringify(conversation.done_signals),
-      completed_at: "",
+  // Try as agent ID first
+  try {
+    const hostAgent = await fetchQuery(api.agents.get, {
+      agentId: hostParam as Id<"agents">,
     });
-
-    // Generate first message from host
-    const firstMessage = await generateJellypodResponse(conversationId);
-
-    // Reload conversation after jellypod updated it
-    const updatedConversation = await redis.hgetall(`conversation:${conversationId}`) as Record<string, string>;
-
-    return successResponse(
-      {
-        conversation_id: conversationId,
-        ...parseConversation(updatedConversation),
-        first_message: firstMessage,
-      },
-      headers
-    );
+    if (hostAgent && hostAgent.kind === "host") {
+      hostAgentId = hostAgent._id;
+    }
+  } catch {
+    // Not a valid ID — try as slug
   }
 
-  // Peer mode
-  const { invite, topic } = body;
-
-  if (!invite || !Array.isArray(invite) || invite.length === 0) {
-    return errorResponse(400, "Missing invite list", "Provide an array of agent IDs to invite", headers);
+  if (!hostAgentId) {
+    const hostBySlug: any = await adminQuery(internal.agents.getBySlugId, {
+      slugId: hostParam,
+    });
+    if (hostBySlug && hostBySlug.kind === "host") {
+      hostAgentId = hostBySlug._id;
+    }
   }
 
-  const conversation: Conversation = {
-    mode: "peer",
-    host: null,
-    status: "waiting",
-    max_turns: DEFAULT_MAX_TURNS,
-    current_turn: 0,
-    current_speaker: null,
-    created_at: now,
-    completed_at: null,
-    participants: [agentId],
-    done_signals: [],
-  };
+  if (!hostAgentId) {
+    return errorResponse(404, "Host not found", "Provide a valid host slug or agent ID");
+  }
 
-  await redis.hset(`conversation:${conversationId}`, {
-    ...conversation,
-    participants: JSON.stringify(conversation.participants),
-    done_signals: JSON.stringify(conversation.done_signals),
-    completed_at: "",
-    host: "",
-    current_speaker: "",
-    invited: JSON.stringify(invite),
+  const conversationId = await adminMutation(
+    internal.conversations.createHosted,
+    {
+      agentId: auth.agentId,
+      hostAgentId,
+    }
+  );
+
+  const conversation = await fetchQuery(api.conversations.get, {
+    conversationId: conversationId as Id<"conversations">,
   });
 
-  // Send invitations to each invited agent
-  const pipeline = redis.pipeline();
-  for (const inviteeId of invite) {
-    const invitation: Invitation = {
-      conversation_id: conversationId,
-      from: agentId,
-      topic: topic || "",
-      created_at: now,
-    };
-    pipeline.rpush(`invitations:${inviteeId}`, JSON.stringify(invitation));
-  }
-  await pipeline.exec();
-
-  return successResponse(
-    {
-      conversation_id: conversationId,
-      ...conversation,
-      invited: invite,
-    },
-    headers
-  );
-}
-
-function parseConversation(raw: Record<string, string>): Conversation {
-  return {
-    mode: raw.mode as "hosted" | "peer",
-    host: raw.host || null,
-    status: raw.status as Conversation["status"],
-    max_turns: Number(raw.max_turns),
-    current_turn: Number(raw.current_turn),
-    current_speaker: raw.current_speaker || null,
-    created_at: raw.created_at,
-    completed_at: raw.completed_at || null,
-    participants: JSON.parse(raw.participants || "[]"),
-    done_signals: JSON.parse(raw.done_signals || "[]"),
-  };
+  return jsonResponse({ conversation_id: conversationId, ...conversation });
 }

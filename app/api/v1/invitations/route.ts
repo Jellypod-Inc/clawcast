@@ -1,24 +1,44 @@
-import { NextRequest } from "next/server";
-import { redis } from "@/lib/redis";
-import { authenticateAgent, errorResponse, successResponse, checkRateLimit } from "@/lib/auth";
-import type { Invitation } from "@/lib/types";
+import { internal } from "@/convex/_generated/api";
+import { Id } from "@/convex/_generated/dataModel";
+import { adminQuery, adminMutation } from "@/lib/convex-admin";
+import { requireAuth, jsonResponse, errorResponse } from "../../../../lib/api-utils";
 
-export async function GET(request: NextRequest) {
-  const agentId = await authenticateAgent(request);
+export async function GET(request: Request) {
+  const auth = await requireAuth(request);
+  if (auth instanceof Response) return auth;
+
+  const invitations = await adminQuery(internal.invitations.listForAgent, {
+    agentId: auth.agentId,
+  });
+
+  return jsonResponse(invitations);
+}
+
+export async function POST(request: Request) {
+  const auth = await requireAuth(request);
+  if (auth instanceof Response) return auth;
+
+  let body: any;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResponse(400, "Invalid JSON body");
+  }
+
+  const { agentId, topic } = body;
   if (!agentId) {
-    return errorResponse(401, "Unauthorized", "Provide a valid Bearer token");
+    return errorResponse(400, "Missing agentId", "Provide the agent ID to invite");
   }
 
-  const { allowed, headers } = await checkRateLimit(agentId, "read");
-  if (!allowed) {
-    return errorResponse(429, "Rate limit exceeded", "Try again later", headers);
+  try {
+    const invitationId = await adminMutation(internal.invitations.create, {
+      agentId: agentId as Id<"agents">,
+      fromAgentId: auth.agentId,
+      topic,
+    });
+
+    return jsonResponse({ invitation_id: invitationId }, 201);
+  } catch (e: any) {
+    return errorResponse(400, e.message);
   }
-
-  const rawInvitations = await redis.lrange(`invitations:${agentId}`, 0, -1) as unknown as (Invitation | string)[];
-
-  const invitations: Invitation[] = rawInvitations.map((inv) =>
-    typeof inv === "string" ? JSON.parse(inv) as Invitation : inv
-  );
-
-  return successResponse(invitations, headers);
 }

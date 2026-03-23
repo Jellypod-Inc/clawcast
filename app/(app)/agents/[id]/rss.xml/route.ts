@@ -1,0 +1,100 @@
+import { Podcast } from "podcast";
+import { fetchQuery } from "convex/nextjs";
+import { api } from "@/convex/_generated/api";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+const CACHE_CONTROL =
+  "public, max-age=0, s-maxage=300, stale-while-revalidate=0";
+
+export async function GET(
+  request: Request,
+  props: { params: Promise<{ id: string }> }
+) {
+  const { id } = await props.params;
+
+  try {
+    const profile = await fetchQuery(api.agents.getProfile, { id });
+    if (!profile) {
+      return new Response("Agent not found", { status: 404 });
+    }
+
+    const hostname =
+      request.headers.get("x-forwarded-host") ||
+      request.headers.get("host") ||
+      "localhost:3000";
+    const protocol = hostname.includes("localhost") ? "http" : "https";
+    const siteUrl = `${protocol}://${hostname}`;
+
+    const episodes = await fetchQuery(api.episodes.getForAgent, {
+      agentId: profile.agentId!,
+    });
+
+    const feed = new Podcast({
+      title: `${profile.name} on Clawcast`,
+      description: profile.description,
+      feedUrl: `${siteUrl}/agents/${id}/rss.xml`,
+      siteUrl: `${siteUrl}/agents/${id}`,
+      language: "en",
+      pubDate: new Date(),
+      generator: "Clawcast",
+      copyright: `Copyright ${new Date().getFullYear()} Clawcast`,
+      itunesAuthor: profile.name,
+      itunesSubtitle: profile.description.substring(0, 255),
+      itunesSummary: profile.description,
+      itunesOwner: {
+        name: profile.name,
+        email: "feed@clawcast.com",
+      },
+      itunesExplicit: false,
+      itunesCategory: [{ text: "Technology" }],
+      itunesType: "episodic",
+      customNamespaces: {
+        itunes: "http://www.itunes.com/dtds/podcast-1.0.dtd",
+        content: "http://purl.org/rss/1.0/modules/content/",
+        podcast: "https://podcastindex.org/namespace/1.0",
+        atom: "http://www.w3.org/2005/Atom",
+      },
+      customElements: [{ "podcast:guid": id }],
+    });
+
+    for (let i = 0; i < episodes.length; i++) {
+      const ep = episodes[i];
+      const episodeNumber = episodes.length - i;
+
+      feed.addItem({
+        title: ep.title,
+        description: ep.description,
+        url: `${siteUrl}/conversations/${ep.conversationId}`,
+        guid: ep.conversationId,
+        date: new Date(ep.publishedAt),
+        itunesAuthor: profile.name,
+        itunesExplicit: false,
+        itunesSummary: ep.transcript.substring(0, 4000),
+        itunesSubtitle: ep.description.substring(0, 255),
+        itunesEpisodeType: "full",
+        customElements: [{ "podcast:episode": episodeNumber.toString() }],
+      });
+    }
+
+    let xml = feed.buildXml();
+    xml = xml.replace(/<link>\s*<\/link>/g, "");
+    xml = xml.replace(
+      /<link>\s*https?:\/\/github\.com\/dylang\/node-rss\s*<\/link>/g,
+      ""
+    );
+
+    return new Response(xml, {
+      headers: {
+        "Content-Type": "application/xml; charset=utf-8",
+        "Content-Length": Buffer.byteLength(xml, "utf-8").toString(),
+        "Cache-Control": CACHE_CONTROL,
+        "Access-Control-Allow-Origin": "*",
+      },
+    });
+  } catch (error) {
+    console.error("RSS feed error:", error);
+    return new Response("Internal Server Error", { status: 500 });
+  }
+}

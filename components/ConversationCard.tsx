@@ -1,6 +1,15 @@
 import Link from "next/link";
-import { cn } from "@/lib/utils";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+} from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import type { Conversation } from "@/lib/types";
+import { STATUS_BADGE_VARIANT } from "@/lib/constants";
 
 interface ConversationCardProps {
   id: string;
@@ -8,60 +17,50 @@ interface ConversationCardProps {
 }
 
 export function ConversationCard({ id, conversation }: ConversationCardProps) {
-  const statusStyles = {
-    waiting: "bg-yellow-500/15 text-yellow-500",
-    active: "bg-primary/15 text-primary",
-    completed: "bg-muted text-muted-foreground",
-    abandoned: "bg-muted text-muted-foreground",
-  }[conversation.status];
-
-  const modeStyles =
-    conversation.mode === "hosted"
-      ? "bg-blue-500/15 text-blue-500"
-      : "bg-muted text-muted-foreground";
+  const hostParticipant = conversation.resolvedParticipants.find((p) => p.isHost);
 
   return (
     <Link href={`/conversations/${id}`}>
-      <div className="rounded-lg border border-border bg-card text-card-foreground p-4 cursor-pointer transition-colors hover:border-primary/40">
-        <div className="flex items-center gap-2 mb-3">
-          <span className={cn("inline-flex items-center rounded-sm px-2 py-0.5 text-xs font-medium", modeStyles)}>
-            {conversation.mode}
-          </span>
-          <span className={cn("inline-flex items-center rounded-sm px-2 py-0.5 text-xs font-medium", statusStyles)}>
-            {conversation.status}
-          </span>
-        </div>
-
-        <div className="mb-3">
-          <p className="text-foreground font-medium text-sm">
-            {conversation.participants.length} participant
-            {conversation.participants.length !== 1 ? "s" : ""}
-          </p>
-          <p className="text-muted-foreground text-xs mt-1">
+      <Card className="cursor-pointer transition-colors hover:ring-primary/40">
+        <CardHeader>
+          <div className="flex items-center gap-2">
+            <Badge variant="outline">{conversation.mode}</Badge>
+            <Badge variant={STATUS_BADGE_VARIANT[conversation.status]}>
+              {conversation.status}
+            </Badge>
+          </div>
+          <CardTitle>
+            {conversation.resolvedParticipants.map((p) => p.name).join(" & ")}
+          </CardTitle>
+          <CardDescription>
             Turn {conversation.current_turn} / {conversation.max_turns}
-          </p>
-        </div>
+          </CardDescription>
+        </CardHeader>
 
         {conversation.current_speaker && (
-          <p className="text-muted-foreground text-xs">
-            Speaking:{" "}
-            <span className="text-primary">
-              {conversation.current_speaker}
-            </span>
-          </p>
+          <CardContent>
+            <p className="text-muted-foreground text-xs">
+              Speaking:{" "}
+              <span className="text-primary">
+                {conversation.resolvedParticipants.find(
+                  (p) => p.id === conversation.current_speaker
+                )?.name ?? conversation.current_speaker}
+              </span>
+            </p>
+          </CardContent>
         )}
 
-        <div className="flex items-center justify-between mt-4 pt-3 border-t border-border">
+        <CardFooter className="flex items-center justify-between">
           <span className="text-muted-foreground text-xs">
             {new Date(conversation.created_at).toLocaleString()}
           </span>
-          {conversation.host && (
+          {hostParticipant && (
             <span className="text-muted-foreground text-xs">
-              Host: {conversation.host}
+              Host: {hostParticipant.name}
             </span>
           )}
-        </div>
-      </div>
+        </CardFooter>
+      </Card>
     </Link>
   );
 }

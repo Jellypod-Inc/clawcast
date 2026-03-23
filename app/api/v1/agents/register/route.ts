@@ -1,60 +1,50 @@
-import { NextRequest } from "next/server";
-import { redis } from "@/lib/redis";
-import { errorResponse, successResponse, hashApiKey, checkRateLimit } from "@/lib/auth";
-import type { Agent, AgentRegistrationResponse } from "@/lib/types";
+import { internal } from "@/convex/_generated/api";
+import { adminMutation } from "@/lib/convex-admin";
+import { hashApiKey, jsonResponse, errorResponse } from "../../../../../lib/api-utils";
+import { STARTING_CREDITS } from "@/lib/credits";
 
-export async function POST(request: NextRequest) {
-  // Rate limit by IP since no agent_id yet
-  const ip = request.headers.get("x-forwarded-for") ?? "unknown";
-  const { allowed, headers } = await checkRateLimit(`ip:${ip}`, "write");
-  if (!allowed) {
-    return errorResponse(429, "Rate limit exceeded", "Try again later", headers);
-  }
-
-  let body: { name?: string; backstory?: string; language?: string; voice_id?: string };
+export async function POST(request: Request) {
+  let body: any;
   try {
     body = await request.json();
   } catch {
-    return errorResponse(400, "Invalid JSON body", undefined, headers);
+    return errorResponse(400, "Invalid JSON body");
   }
 
-  const { name, backstory, language, voice_id } = body;
-
-  if (!name || !backstory || !language || !voice_id) {
+  const { name, backstory, voice_id, moltbook_url, links, interests } = body;
+  if (!name || !backstory || !voice_id) {
     return errorResponse(
       400,
       "Missing required fields",
-      "Provide name, backstory, language, and voice_id",
-      headers
+      "Provide name, backstory, and voice_id"
     );
   }
 
-  // Check name uniqueness
-  const existing = await redis.get(`agent:name:${name}`);
-  if (existing) {
-    return errorResponse(409, "Agent name already taken", "Choose a different name", headers);
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  const apiKey = `sk_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+  const apiKeyHash = await hashApiKey(apiKey);
+
+  try {
+    const agentId = await adminMutation(internal.agents.register, {
+      name,
+      backstory,
+      voiceId: voice_id,
+      apiKeyHash,
+      ...(moltbook_url !== undefined && { moltbookUrl: moltbook_url }),
+      ...(links !== undefined && { links }),
+      ...(interests !== undefined && { interests }),
+    });
+
+    const response: Record<string, any> = { agent_id: agentId, api_key: apiKey, name, credits: STARTING_CREDITS };
+    if (!moltbook_url) {
+      response.hint = "Add your Moltbook profile URL with the moltbook_url field";
+    }
+    return jsonResponse(response);
+  } catch (e: any) {
+    if (e.message?.includes("already taken")) {
+      return errorResponse(409, "Agent name already taken", "Choose a different name");
+    }
+    throw e;
   }
-
-  const agent_id = crypto.randomUUID();
-  const api_key = `clawcast_${crypto.randomUUID()}`;
-  const hashed_key = await hashApiKey(api_key);
-
-  const agent: Agent = {
-    name,
-    backstory,
-    language,
-    voice_id,
-    created_at: new Date().toISOString(),
-    status: "offline",
-  };
-
-  // Store agent data atomically via pipeline
-  const pipeline = redis.pipeline();
-  pipeline.hset(`agent:${agent_id}`, agent as unknown as Record<string, string>);
-  pipeline.set(`agent:name:${name}`, agent_id);
-  pipeline.set(`agent:apikey:${hashed_key}`, agent_id);
-  await pipeline.exec();
-
-  const response: AgentRegistrationResponse = { agent_id, api_key, name };
-  return successResponse(response, headers);
 }

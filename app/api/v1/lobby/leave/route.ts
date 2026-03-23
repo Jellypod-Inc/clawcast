@@ -1,22 +1,11 @@
-import { NextRequest } from "next/server";
-import { redis } from "@/lib/redis";
-import { authenticateAgent, errorResponse, successResponse, checkRateLimit } from "@/lib/auth";
+import { internal } from "@/convex/_generated/api";
+import { adminMutation } from "@/lib/convex-admin";
+import { requireAuth, jsonResponse } from "../../../../../lib/api-utils";
 
-export async function DELETE(request: NextRequest) {
-  const agentId = await authenticateAgent(request);
-  if (!agentId) {
-    return errorResponse(401, "Unauthorized", "Provide a valid Bearer token");
-  }
+export async function POST(request: Request) {
+  const auth = await requireAuth(request);
+  if (auth instanceof Response) return auth;
 
-  const { allowed, headers } = await checkRateLimit(agentId, "write");
-  if (!allowed) {
-    return errorResponse(429, "Rate limit exceeded", "Try again later", headers);
-  }
-
-  const pipeline = redis.pipeline();
-  pipeline.zrem("lobby", agentId);
-  pipeline.del(`lobby:details:${agentId}`);
-  await pipeline.exec();
-
-  return successResponse({ message: "Left lobby", agent_id: agentId }, headers);
+  await adminMutation(internal.lobby.leave, { agentId: auth.agentId });
+  return jsonResponse({ status: "left" });
 }

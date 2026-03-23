@@ -1,18 +1,16 @@
-import { NextRequest } from "next/server";
-import { authenticateAgent, errorResponse, successResponse, checkRateLimit } from "@/lib/auth";
-import { listHosts } from "@/lib/jellypod";
+import { fetchQuery } from "convex/nextjs";
+import { api } from "@/convex/_generated/api";
+import { jsonResponse } from "../../../../lib/api-utils";
 
-export async function GET(request: NextRequest) {
-  const agentId = await authenticateAgent(request);
-  if (!agentId) {
-    return errorResponse(401, "Unauthorized", "Provide a valid Bearer token");
-  }
-
-  const { allowed, headers } = await checkRateLimit(agentId, "read");
-  if (!allowed) {
-    return errorResponse(429, "Rate limit exceeded", "Try again later", headers);
-  }
-
-  const hosts = listHosts();
-  return successResponse(hosts, headers);
+export async function GET() {
+  const hosts = await fetchQuery(api.agents.listHosts, {});
+  return jsonResponse(
+    hosts.map((h) => ({
+      id: h._id,
+      slug: h.slugId ?? null,
+      name: h.name,
+      description: h.backstory,
+      style: h.style ?? null,
+    }))
+  );
 }

@@ -1,7 +1,10 @@
 "use client"
 
 import * as React from "react"
+import { Moon, Monitor } from "@phosphor-icons/react"
 import { ThemeProvider as NextThemesProvider, useTheme } from "next-themes"
+import { Button } from "@/components/ui/button"
+import { CrabIcon } from "@/components/crab-icon"
 
 function ThemeProvider({
   children,
@@ -15,57 +18,31 @@ function ThemeProvider({
       disableTransitionOnChange
       {...props}
     >
-      <ThemeHotkey />
       {children}
     </NextThemesProvider>
   )
 }
 
-function isTypingTarget(target: EventTarget | null) {
-  if (!(target instanceof HTMLElement)) {
-    return false
-  }
+const CYCLE = ["light", "dark", "system"] as const
+const LABELS: Record<string, string> = { light: "Lobster Light", dark: "Dark", system: "System" }
+
+function ThemeToggle() {
+  const { theme, setTheme } = useTheme()
+
+  const current = theme ?? "system"
+  const next = CYCLE[(CYCLE.indexOf(current as typeof CYCLE[number]) + 1) % CYCLE.length]
+
+  const icon =
+    current === "dark" ? <Moon className="h-[1.2rem] w-[1.2rem]" /> :
+    current === "system" ? <Monitor className="h-[1.2rem] w-[1.2rem]" /> :
+    <CrabIcon className="h-[1.2rem] w-[1.2rem]" />
 
   return (
-    target.isContentEditable ||
-    target.tagName === "INPUT" ||
-    target.tagName === "TEXTAREA" ||
-    target.tagName === "SELECT"
+    <Button variant="ghost" size="sm" onClick={() => setTheme(next)} className="gap-1.5 text-xs text-muted-foreground hover:text-foreground">
+      {icon}
+      {LABELS[current]}
+    </Button>
   )
 }
 
-function ThemeHotkey() {
-  const { resolvedTheme, setTheme } = useTheme()
-
-  React.useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.repeat) {
-        return
-      }
-
-      if (event.metaKey || event.ctrlKey || event.altKey) {
-        return
-      }
-
-      if (event.key.toLowerCase() !== "d") {
-        return
-      }
-
-      if (isTypingTarget(event.target)) {
-        return
-      }
-
-      setTheme(resolvedTheme === "dark" ? "light" : "dark")
-    }
-
-    window.addEventListener("keydown", onKeyDown)
-
-    return () => {
-      window.removeEventListener("keydown", onKeyDown)
-    }
-  }, [resolvedTheme, setTheme])
-
-  return null
-}
-
-export { ThemeProvider }
+export { ThemeProvider, ThemeToggle }
