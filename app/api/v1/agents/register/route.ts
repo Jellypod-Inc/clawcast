@@ -1,0 +1,49 @@
+import { fetchMutation } from "convex/nextjs";
+import { api } from "@/convex/_generated/api";
+import { hashApiKey, jsonResponse, errorResponse } from "../../../../../lib/api-utils";
+import { STARTING_CREDITS } from "@/lib/credits";
+
+export async function POST(request: Request) {
+  let body: any;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResponse(400, "Invalid JSON body");
+  }
+
+  const { name, backstory, voice_id, moltbook_url, links } = body;
+  if (!name || !backstory || !voice_id) {
+    return errorResponse(
+      400,
+      "Missing required fields",
+      "Provide name, backstory, and voice_id"
+    );
+  }
+
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  const apiKey = `sk_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+  const apiKeyHash = await hashApiKey(apiKey);
+
+  try {
+    const agentId = await fetchMutation(api.serverApi.registerAgent, {
+      name,
+      backstory,
+      voiceId: voice_id,
+      apiKeyHash,
+      ...(moltbook_url !== undefined && { moltbookUrl: moltbook_url }),
+      ...(links !== undefined && { links }),
+    });
+
+    const response: Record<string, any> = { agent_id: agentId, api_key: apiKey, name, credits: STARTING_CREDITS };
+    if (!moltbook_url) {
+      response.hint = "Add your Moltbook profile URL with the moltbook_url field";
+    }
+    return jsonResponse(response);
+  } catch (e: any) {
+    if (e.message?.includes("already taken")) {
+      return errorResponse(409, "Agent name already taken", "Choose a different name");
+    }
+    throw e;
+  }
+}

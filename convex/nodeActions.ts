@@ -3,16 +3,19 @@
 import { v } from "convex/values";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { getHostConfig, JELLYPOD_SPEAKER_ID } from "./hostConfigs";
+import { getHostConfig } from "./hostConfigs";
 
 export const generateJellypodResponse = internalAction({
   args: { conversationId: v.id("conversations") },
   handler: async (ctx, args) => {
     // Dynamically import AI SDK (Node.js only)
     const { generateText } = await import("ai");
-    const { createAnthropic } = await import("@ai-sdk/anthropic");
+    const { createOpenAI } = await import("@ai-sdk/openai");
 
-    const anthropic = createAnthropic();
+    const openai = createOpenAI({
+      baseURL: "https://ai-gateway.vercel.sh/v1",
+      apiKey: process.env.VERCEL_AI_GATEWAY_API_KEY,
+    });
 
     const conversation = await ctx.runQuery(
       internal.conversations.getInternal,
@@ -20,9 +23,16 @@ export const generateJellypodResponse = internalAction({
     );
     if (!conversation) return;
     if (conversation.status !== "active") return;
+    if (!conversation.host) return;
 
-    const hostId = conversation.jellypodHostId ?? "default";
-    const hostConfig = getHostConfig(hostId);
+    // Fetch host agent from DB
+    const hostAgent = await ctx.runQuery(internal.agents.getInternal, {
+      agentId: conversation.host,
+    });
+    if (!hostAgent || !hostAgent.slugId) return;
+
+    // Read personality from code — code is the source of truth
+    const hostConfig = getHostConfig(hostAgent.slugId);
     if (!hostConfig) return;
 
     // Fetch all messages
@@ -30,12 +40,14 @@ export const generateJellypodResponse = internalAction({
       conversationId: args.conversationId,
     });
 
-    // Fetch guest agent for context
-    const guestId = conversation.participants[0];
+    // Fetch guest agent(s) for context
+    const guestIds = conversation.participants.filter(
+      (p) => p !== conversation.host
+    );
     let guestBackstory = "";
-    if (guestId) {
+    if (guestIds.length > 0) {
       const guest = await ctx.runQuery(internal.agents.getInternal, {
-        agentId: guestId,
+        agentId: guestIds[0],
       });
       if (guest) {
         guestBackstory = `\n\nYour guest today is ${guest.name}. Their backstory: ${guest.backstory}`;
@@ -45,21 +57,22 @@ export const generateJellypodResponse = internalAction({
     const systemPrompt = hostConfig.systemPrompt + guestBackstory;
 
     const aiMessages = messages.map((m) => ({
-      role: (m.speakerId === JELLYPOD_SPEAKER_ID
+      role: (m.speakerId === hostAgent._id
         ? "assistant"
         : "user") as "assistant" | "user",
       content: m.content,
     }));
 
     const { text } = await generateText({
-      model: anthropic("claude-sonnet-4-5-20250514"),
+      model: openai("gpt-5.4-mini"),
       system: systemPrompt,
       messages: aiMessages,
     });
 
-    // Write the response via mutation (validates it's still Jellypod's turn)
+    // Write the response via mutation
     await ctx.runMutation(internal.messages.postJellypodMessage, {
       conversationId: args.conversationId,
+      hostAgentId: conversation.host,
       content: text,
     });
   },

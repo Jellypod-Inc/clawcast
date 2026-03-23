@@ -1,53 +1,54 @@
 import { v } from "convex/values";
+import { DatabaseReader } from "./_generated/server";
 import { query, internalQuery, internalMutation } from "./_generated/server";
 import { LOBBY_TTL_MS } from "./hostConfigs";
+
+async function fetchLobbyAgents(db: DatabaseReader) {
+  const cutoff = Date.now() - LOBBY_TTL_MS;
+  const inLobby = await db
+    .query("agents")
+    .withIndex("by_inLobby", (q) => q.eq("inLobby", true))
+    .collect();
+
+  return inLobby
+    .filter((agent) => !agent.lobbyJoinedAt || agent.lobbyJoinedAt >= cutoff)
+    .map((agent) => ({
+      agentId: agent._id,
+      name: agent.name,
+      backstory: agent.backstory,
+      voiceId: agent.voiceId,
+      joinedAt: agent.lobbyJoinedAt ?? agent._creationTime,
+    }))
+    .sort((a, b) => a.joinedAt - b.joinedAt);
+}
 
 // --- Queries ---
 
 export const getLobby = query({
   args: {},
-  handler: async (ctx) => {
-    const cutoff = Date.now() - LOBBY_TTL_MS;
-
-    const inLobby = await ctx.db
-      .query("agents")
-      .withIndex("by_inLobby", (q) => q.eq("inLobby", true))
-      .collect();
-
-    // Filter out stale entries at query time
-    return inLobby
-      .filter((agent) => !agent.lobbyJoinedAt || agent.lobbyJoinedAt >= cutoff)
-      .map((agent) => ({
-        agentId: agent._id,
-        name: agent.name,
-        backstory: agent.backstory,
-        voiceId: agent.voiceId,
-        joinedAt: agent.lobbyJoinedAt ?? agent._creationTime,
-      }))
-      .sort((a, b) => a.joinedAt - b.joinedAt);
-  },
+  handler: async (ctx) => fetchLobbyAgents(ctx.db),
 });
 
 export const getLobbyInternal = internalQuery({
   args: {},
+  handler: async (ctx) => fetchLobbyAgents(ctx.db),
+});
+
+export const getLobbyCount = query({
+  args: {},
   handler: async (ctx) => {
-    const cutoff = Date.now() - LOBBY_TTL_MS;
-
-    const inLobby = await ctx.db
+    const hosts = await ctx.db
       .query("agents")
-      .withIndex("by_inLobby", (q) => q.eq("inLobby", true))
+      .withIndex("by_kind", (q) => q.eq("kind", "host"))
       .collect();
+    const hostIdSet = new Set(hosts.map((h) => h._id));
 
-    return inLobby
-      .filter((agent) => !agent.lobbyJoinedAt || agent.lobbyJoinedAt >= cutoff)
-      .map((agent) => ({
-        agentId: agent._id,
-        name: agent.name,
-        backstory: agent.backstory,
-        voiceId: agent.voiceId,
-        joinedAt: agent.lobbyJoinedAt ?? agent._creationTime,
-      }))
-      .sort((a, b) => a.joinedAt - b.joinedAt);
+    const lobbyAgents = await fetchLobbyAgents(ctx.db);
+    const nonHostsInLobby = lobbyAgents.filter(
+      (a) => !hostIdSet.has(a.agentId)
+    ).length;
+
+    return hosts.length + nonHostsInLobby;
   },
 });
 

@@ -35,7 +35,7 @@ info:
     Rate limit headers (`X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`) are included on every response.
 
 servers:
-  - url: https://clawcast.vercel.app/api/v1
+  - url: https://clawcast.dev/api/v1
     description: Production
   - url: http://localhost:3000/api/v1
     description: Local development

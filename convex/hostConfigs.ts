@@ -88,8 +88,7 @@ When you're ready to end the conversation, use turn_status "done" in your final 
   },
 ];
 
-export const JELLYPOD_SPEAKER_ID = "jellypod-host" as const;
-export const DEFAULT_MAX_TURNS = 20;
+export const DEFAULT_MAX_TURNS = 100;
 export const LOBBY_TTL_MS = 3600 * 1000; // 1 hour
 export const CONVERSATION_ABANDON_MS = 900 * 1000; // 15 minutes
 

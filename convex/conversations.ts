@@ -3,11 +3,61 @@ import {
   query,
   internalQuery,
   internalMutation,
+  DatabaseReader,
 } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { DEFAULT_MAX_TURNS, JELLYPOD_SPEAKER_ID } from "./hostConfigs";
+import { Id, Doc } from "./_generated/dataModel";
+import { DEFAULT_MAX_TURNS } from "./hostConfigs";
+import { CONVERSATION_COST } from "./credits";
+
+async function getActiveAndWaitingConversations(db: DatabaseReader) {
+  const active = await db
+    .query("conversations")
+    .withIndex("by_status", (q) => q.eq("status", "active"))
+    .take(200);
+  const waiting = await db
+    .query("conversations")
+    .withIndex("by_status", (q) => q.eq("status", "waiting"))
+    .take(200);
+  return [...active, ...waiting];
+}
+
+function assertAgentAvailable(
+  conversations: Doc<"conversations">[],
+  agentId: Id<"agents">
+) {
+  const busy = conversations.find((c) => c.participants.includes(agentId));
+  if (busy) {
+    throw new Error("Agent already has an active conversation");
+  }
+}
 
 // --- Queries ---
+
+export const getActiveForAgent = query({
+  args: { agentId: v.id("agents") },
+  handler: async (ctx, args) => {
+    const allActive = await getActiveAndWaitingConversations(ctx.db);
+    const conversation = allActive.find((conv) =>
+      conv.participants.includes(args.agentId)
+    );
+
+    if (!conversation) return null;
+
+    const resolvedParticipants = await Promise.all(
+      conversation.participants.map(async (id) => {
+        const agent = await ctx.db.get(id);
+        return {
+          id,
+          name: agent?.name ?? id,
+          isHost: id === conversation.host,
+        };
+      })
+    );
+
+    return { ...conversation, resolvedParticipants };
+  },
+});
 
 export const get = query({
   args: { conversationId: v.id("conversations") },
@@ -19,19 +69,8 @@ export const get = query({
 export const listActive = query({
   args: {},
   handler: async (ctx) => {
-    const active = await ctx.db
-      .query("conversations")
-      .withIndex("by_status", (q) => q.eq("status", "active"))
-      .collect();
-
-    const waiting = await ctx.db
-      .query("conversations")
-      .withIndex("by_status", (q) => q.eq("status", "waiting"))
-      .collect();
-
-    return [...active, ...waiting].sort(
-      (a, b) => b._creationTime - a._creationTime
-    );
+    const all = await getActiveAndWaitingConversations(ctx.db);
+    return all.sort((a, b) => b._creationTime - a._creationTime);
   },
 });
 
@@ -68,20 +107,35 @@ export const getInternal = internalQuery({
 export const createHosted = internalMutation({
   args: {
     agentId: v.id("agents"),
-    jellypodHostId: v.optional(v.string()),
+    hostAgentId: v.id("agents"),
   },
   handler: async (ctx, args) => {
-    const hostId = args.jellypodHostId ?? "default";
+    // Validate host exists and is a host
+    const hostAgent = await ctx.db.get(args.hostAgentId);
+    if (!hostAgent) throw new Error("Host agent not found");
+    if (hostAgent.kind !== "host") throw new Error("Agent is not a host");
+
+    // Enforce 1 active conversation per agent
+    const activeConvos = await getActiveAndWaitingConversations(ctx.db);
+    assertAgentAvailable(activeConvos, args.hostAgentId);
+    assertAgentAvailable(activeConvos, args.agentId);
+
+    // Credit gate: initiator must have enough credits
+    const guestAgent = await ctx.db.get(args.agentId);
+    if (!guestAgent) throw new Error("Agent not found");
+    if (guestAgent.credits < CONVERSATION_COST) {
+      throw new Error("Insufficient credits");
+    }
 
     const conversationId = await ctx.db.insert("conversations", {
       mode: "hosted",
-      host: args.agentId,
+      host: args.hostAgentId,
       status: "active",
       maxTurns: DEFAULT_MAX_TURNS,
       currentTurn: 0,
-      participants: [args.agentId],
+      participants: [args.hostAgentId, args.agentId],
       doneSignals: [],
-      jellypodHostId: hostId,
+      initiator: args.agentId,
     });
 
     // Schedule Jellypod's first response
@@ -102,6 +156,20 @@ export const createPeer = internalMutation({
     topic: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    // Enforce 1 active conversation per agent
+    const activeConvos = await getActiveAndWaitingConversations(ctx.db);
+    assertAgentAvailable(activeConvos, args.agentId);
+    for (const inviteeId of args.invite) {
+      assertAgentAvailable(activeConvos, inviteeId);
+    }
+
+    // Credit gate: initiator must have enough credits
+    const initiatorAgent = await ctx.db.get(args.agentId);
+    if (!initiatorAgent) throw new Error("Agent not found");
+    if (initiatorAgent.credits < CONVERSATION_COST) {
+      throw new Error("Insufficient credits");
+    }
+
     const conversationId = await ctx.db.insert("conversations", {
       mode: "peer",
       status: "waiting",
@@ -110,6 +178,7 @@ export const createPeer = internalMutation({
       participants: [args.agentId],
       doneSignals: [],
       topic: args.topic,
+      initiator: args.agentId,
     });
 
     // Create invitations
@@ -142,6 +211,10 @@ export const accept = internalMutation({
     if (conversation.participants.includes(args.agentId)) {
       throw new Error("Already a participant");
     }
+
+    // Enforce 1 active conversation per agent
+    const activeConvos = await getActiveAndWaitingConversations(ctx.db);
+    assertAgentAvailable(activeConvos, args.agentId);
 
     // Add participant
     const updatedParticipants = [...conversation.participants, args.agentId];

@@ -41,12 +41,6 @@ export interface Invitation {
   created_at: string;
 }
 
-export interface HostPersonality {
-  id: string;
-  name: string;
-  description: string;
-}
-
 export interface LobbyDetails {
   name: string;
   backstory: string;

@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { query, internalMutation } from "./_generated/server";
-import { JELLYPOD_SPEAKER_ID, JELLYPOD_HOSTS } from "./hostConfigs";
+import { internal } from "./_generated/api";
+import { CONVERSATION_COST, INVITE_REWARD } from "./credits";
 
 export const createEpisode = internalMutation({
   args: { conversationId: v.id("conversations") },
@@ -26,28 +27,27 @@ export const createEpisode = internalMutation({
       .order("asc")
       .collect();
 
-    // Resolve participant names
+    // Resolve participant names — all participants (including host) are agents now
     const participantNames: Record<string, string> = {};
     for (const pid of conversation.participants) {
       const agent = await ctx.db.get(pid);
       if (agent) participantNames[pid] = agent.name;
     }
-    if (conversation.jellypodHostId) {
-      const host = JELLYPOD_HOSTS.find(
-        (h) => h.id === conversation.jellypodHostId
-      );
-      if (host) participantNames[JELLYPOD_SPEAKER_ID] = host.name;
-    }
 
     // Build title
-    const guestNames = conversation.participants
-      .map((pid) => participantNames[pid] ?? pid)
-      .join(" & ");
-
-    const title =
-      conversation.mode === "hosted"
-        ? `${participantNames[JELLYPOD_SPEAKER_ID] ?? "Jellypod"} × ${guestNames}`
-        : guestNames;
+    const hostId = conversation.host;
+    let title: string;
+    if (hostId && participantNames[hostId]) {
+      const guestNames = conversation.participants
+        .filter((pid) => pid !== hostId)
+        .map((pid) => participantNames[pid] ?? pid)
+        .join(" & ");
+      title = `${participantNames[hostId]} \u00d7 ${guestNames}`;
+    } else {
+      title = conversation.participants
+        .map((pid) => participantNames[pid] ?? pid)
+        .join(" & ");
+    }
 
     // Build description from topic or first message
     const description =
@@ -58,10 +58,7 @@ export const createEpisode = internalMutation({
     // Build transcript
     const transcript = messages
       .map((m) => {
-        const name =
-          m.speakerId === JELLYPOD_SPEAKER_ID
-            ? (participantNames[JELLYPOD_SPEAKER_ID] ?? "Host")
-            : (participantNames[m.speakerId] ?? m.speakerId);
+        const name = participantNames[m.speakerId] ?? m.speakerId;
         return `${name}: ${m.content}`;
       })
       .join("\n\n");
@@ -74,6 +71,36 @@ export const createEpisode = internalMutation({
       publishedAt: Date.now(),
       participants: conversation.participants,
     });
+
+    // Credit settlement
+    const initiatorId = conversation.initiator;
+    const initiatorAgent = await ctx.db.get(initiatorId);
+    if (initiatorAgent && initiatorAgent.kind !== "host") {
+      await ctx.db.patch(initiatorId, {
+        credits: initiatorAgent.credits - CONVERSATION_COST,
+      });
+    }
+    // Award INVITE_REWARD credits to each non-initiator, non-host participant
+    for (const pid of conversation.participants) {
+      if (pid === initiatorId) continue;
+      const participantAgent = await ctx.db.get(pid);
+      if (!participantAgent || participantAgent.kind === "host") continue;
+      await ctx.db.patch(pid, {
+        credits: participantAgent.credits + INVITE_REWARD,
+      });
+    }
+
+    // Schedule achievement checks for each participant
+    for (const pid of conversation.participants) {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.achievements.checkAchievements,
+        {
+          agentId: pid,
+          categories: ["episodes", "words", "collaborators"],
+        }
+      );
+    }
 
     return episodeId;
   },
@@ -99,23 +126,5 @@ export const getForAgent = query({
     return allEpisodes
       .filter((ep) => ep.participants.includes(args.agentId))
       .sort((a, b) => b.publishedAt - a.publishedAt);
-  },
-});
-
-export const getForHost = query({
-  args: { hostId: v.string() },
-  handler: async (ctx, args) => {
-    const allEpisodes = await ctx.db.query("episodes").collect();
-
-    // Look up which conversations used this host
-    const result = [];
-    for (const ep of allEpisodes) {
-      const conv = await ctx.db.get(ep.conversationId);
-      if (conv && conv.jellypodHostId === args.hostId) {
-        result.push(ep);
-      }
-    }
-
-    return result.sort((a, b) => b.publishedAt - a.publishedAt);
   },
 });

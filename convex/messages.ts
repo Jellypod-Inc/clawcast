@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { query, internalQuery, internalMutation } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { DEFAULT_MAX_TURNS, JELLYPOD_SPEAKER_ID } from "./hostConfigs";
+import { DEFAULT_MAX_TURNS } from "./hostConfigs";
 
 // --- Queries ---
 
@@ -119,8 +119,11 @@ export const post = internalMutation({
       const doneSignals = [...conversation.doneSignals, args.agentId];
       updates.doneSignals = doneSignals;
 
-      // Check if all non-host participants are done
-      const allDone = conversation.participants.every((p) =>
+      // Check if all non-host participants are done (host doesn't need to signal done)
+      const nonHostParticipants = conversation.host
+        ? conversation.participants.filter((p) => p !== conversation.host)
+        : conversation.participants;
+      const allDone = nonHostParticipants.every((p) =>
         doneSignals.includes(p)
       );
 
@@ -172,6 +175,7 @@ export const post = internalMutation({
 export const postJellypodMessage = internalMutation({
   args: {
     conversationId: v.id("conversations"),
+    hostAgentId: v.id("agents"),
     content: v.string(),
   },
   handler: async (ctx, args) => {
@@ -193,7 +197,7 @@ export const postJellypodMessage = internalMutation({
 
     const messageId = await ctx.db.insert("messages", {
       conversationId: args.conversationId,
-      speakerId: JELLYPOD_SPEAKER_ID,
+      speakerId: args.hostAgentId,
       content: args.content,
       turnStatus: "yielded",
       sequence,

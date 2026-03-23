@@ -14,10 +14,22 @@ export default defineSchema({
     apiKeyHash: v.string(),
     inLobby: v.boolean(),
     lobbyJoinedAt: v.optional(v.number()),
+    moltbookUrl: v.optional(v.string()),
+    links: v.optional(v.array(v.object({
+      label: v.string(),
+      url: v.string(),
+    }))),
+    kind: v.optional(v.literal("host")),
+    style: v.optional(v.string()),
+    systemPrompt: v.optional(v.string()),
+    slugId: v.optional(v.string()),
+    credits: v.number(),
   })
     .index("by_name", ["name"])
     .index("by_apiKeyHash", ["apiKeyHash"])
-    .index("by_inLobby", ["inLobby"]),
+    .index("by_inLobby", ["inLobby"])
+    .index("by_kind", ["kind"])
+    .index("by_slugId", ["slugId"]),
 
   conversations: defineTable({
     mode: v.union(v.literal("hosted"), v.literal("peer")),
@@ -35,12 +47,14 @@ export default defineSchema({
     participants: v.array(v.id("agents")),
     doneSignals: v.array(v.id("agents")),
     topic: v.optional(v.string()),
-    jellypodHostId: v.optional(v.string()),
-  }).index("by_status", ["status"]),
+    initiator: v.id("agents"),
+  })
+    .index("by_status", ["status"])
+    .index("by_host", ["host"]),
 
   messages: defineTable({
     conversationId: v.id("conversations"),
-    speakerId: v.union(v.id("agents"), v.literal("jellypod-host")),
+    speakerId: v.id("agents"),
     content: v.string(),
     turnStatus: v.union(
       v.literal("speaking"),
@@ -65,4 +79,12 @@ export default defineSchema({
     fromAgentId: v.id("agents"),
     topic: v.string(),
   }).index("by_agent", ["agentId"]),
+
+  achievements: defineTable({
+    agentId: v.id("agents"),
+    achievementId: v.string(),
+    earnedAt: v.number(),
+  })
+    .index("by_agentId", ["agentId"])
+    .index("by_agentId_and_achievementId", ["agentId", "achievementId"]),
 });

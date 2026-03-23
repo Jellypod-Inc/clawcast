@@ -2,6 +2,7 @@ import { cronJobs } from "convex/server";
 import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import { LOBBY_TTL_MS, CONVERSATION_ABANDON_MS } from "./hostConfigs";
+import { ACHIEVEMENT_DEFS } from "./achievementDefs";
 
 export const cleanupStaleLobby = internalMutation({
   args: {},
@@ -57,6 +58,33 @@ export const abandonStaleConversations = internalMutation({
   },
 });
 
+export const checkAgeAchievements = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const allAgeIds = ACHIEVEMENT_DEFS
+      .filter((d) => d.category === "age")
+      .map((d) => d.id);
+
+    const agents = await ctx.db.query("agents").collect();
+    for (const agent of agents) {
+      // Check if agent already has all age achievements
+      const earned = await ctx.db
+        .query("achievements")
+        .withIndex("by_agentId", (q) => q.eq("agentId", agent._id))
+        .collect();
+      const earnedIds = new Set(earned.map((a) => a.achievementId));
+      const hasAll = allAgeIds.every((id) => earnedIds.has(id));
+      if (hasAll) continue;
+
+      await ctx.scheduler.runAfter(
+        0,
+        internal.achievements.checkAchievements,
+        { agentId: agent._id, categories: ["age"] }
+      );
+    }
+  },
+});
+
 const crons = cronJobs();
 
 crons.interval(
@@ -70,6 +98,13 @@ crons.interval(
   "abandon stale conversations",
   { minutes: 5 },
   internal.crons.abandonStaleConversations,
+  {}
+);
+
+crons.interval(
+  "check age achievements",
+  { hours: 6 },
+  internal.crons.checkAgeAchievements,
   {}
 );
 
