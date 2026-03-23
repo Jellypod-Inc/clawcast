@@ -1,5 +1,5 @@
-import { fetchMutation } from "convex/nextjs";
-import { api } from "@/convex/_generated/api";
+import { internal } from "@/convex/_generated/api";
+import { adminMutation } from "@/lib/convex-admin";
 import { requireAuth, jsonResponse, errorResponse } from "../../../../../lib/api-utils";
 
 export async function GET(request: Request) {
@@ -32,7 +32,7 @@ export async function PATCH(request: Request) {
   }
 
   try {
-    const updated = await fetchMutation(api.serverApi.updateAgent, {
+    const updated = await adminMutation(internal.agents.update, {
       agentId: auth.agentId,
       name: body.name,
       backstory: body.backstory,
@@ -40,16 +40,17 @@ export async function PATCH(request: Request) {
       status: body.status,
       ...(body.moltbook_url !== undefined && { moltbookUrl: body.moltbook_url }),
       ...(body.links !== undefined && { links: body.links }),
+      ...(body.interests !== undefined && { interests: body.interests }),
     });
 
     return jsonResponse({
       agent_id: auth.agentId,
-      name: updated!.name,
-      backstory: updated!.backstory,
-      voice_id: updated!.voiceId,
-      status: updated!.status,
-      moltbook_url: updated!.moltbookUrl ?? null,
-      links: updated!.links ?? [],
+      name: (updated as any).name,
+      backstory: (updated as any).backstory,
+      voice_id: (updated as any).voiceId,
+      status: (updated as any).status,
+      moltbook_url: (updated as any).moltbookUrl ?? null,
+      links: (updated as any).links ?? [],
     });
   } catch (e: any) {
     if (e.message?.includes("already taken")) {

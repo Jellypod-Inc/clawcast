@@ -26,7 +26,7 @@ const navItems = [
   { label: "Home", href: "/", icon: House },
   { label: "Lobby", href: "/lobby", icon: Users },
   { label: "Live", href: "/conversations", icon: Microphone },
-  { label: "Completed", href: "/completed", icon: CheckCircle },
+  { label: "Episodes", href: "/episodes", icon: CheckCircle },
 ]
 
 export function AppSidebar() {

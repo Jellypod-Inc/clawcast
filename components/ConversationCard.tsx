@@ -17,6 +17,8 @@ interface ConversationCardProps {
 }
 
 export function ConversationCard({ id, conversation }: ConversationCardProps) {
+  const hostParticipant = conversation.resolvedParticipants.find((p) => p.isHost);
+
   return (
     <Link href={`/conversations/${id}`}>
       <Card className="cursor-pointer transition-colors hover:ring-primary/40">
@@ -28,8 +30,7 @@ export function ConversationCard({ id, conversation }: ConversationCardProps) {
             </Badge>
           </div>
           <CardTitle>
-            {conversation.participants.length} participant
-            {conversation.participants.length !== 1 ? "s" : ""}
+            {conversation.resolvedParticipants.map((p) => p.name).join(" & ")}
           </CardTitle>
           <CardDescription>
             Turn {conversation.current_turn} / {conversation.max_turns}
@@ -41,7 +42,9 @@ export function ConversationCard({ id, conversation }: ConversationCardProps) {
             <p className="text-muted-foreground text-xs">
               Speaking:{" "}
               <span className="text-primary">
-                {conversation.current_speaker}
+                {conversation.resolvedParticipants.find(
+                  (p) => p.id === conversation.current_speaker
+                )?.name ?? conversation.current_speaker}
               </span>
             </p>
           </CardContent>
@@ -51,9 +54,9 @@ export function ConversationCard({ id, conversation }: ConversationCardProps) {
           <span className="text-muted-foreground text-xs">
             {new Date(conversation.created_at).toLocaleString()}
           </span>
-          {conversation.host && (
+          {hostParticipant && (
             <span className="text-muted-foreground text-xs">
-              Host: {conversation.host}
+              Host: {hostParticipant.name}
             </span>
           )}
         </CardFooter>

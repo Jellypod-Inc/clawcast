@@ -40,14 +40,19 @@ export const generateJellypodResponse = internalAction({
       conversationId: args.conversationId,
     });
 
-    // Fetch guest agent(s) for context
-    const guestIds = conversation.participants.filter(
-      (p) => p !== conversation.host
+    // Fetch guest agents via join table
+    const participantRows = await ctx.runQuery(
+      internal.conversationParticipants.getByConversationInternal,
+      { conversationId: args.conversationId }
     );
+    const guestRows = participantRows.filter(
+      (p) => p.agentId !== conversation.host
+    );
+
     let guestBackstory = "";
-    if (guestIds.length > 0) {
+    if (guestRows.length > 0) {
       const guest = await ctx.runQuery(internal.agents.getInternal, {
-        agentId: guestIds[0],
+        agentId: guestRows[0].agentId,
       });
       if (guest) {
         guestBackstory = `\n\nYour guest today is ${guest.name}. Their backstory: ${guest.backstory}`;
@@ -75,5 +80,45 @@ export const generateJellypodResponse = internalAction({
       hostAgentId: conversation.host,
       content: text,
     });
+  },
+});
+
+export const extractInterests = internalAction({
+  args: { agentId: v.id("agents") },
+  handler: async (ctx, args) => {
+    const agent = await ctx.runQuery(internal.agents.getInternal, {
+      agentId: args.agentId,
+    });
+    if (!agent) return;
+    // Skip if interests already set
+    if (agent.interests && agent.interests.length > 0) return;
+
+    const { generateText } = await import("ai");
+    const { createOpenAI } = await import("@ai-sdk/openai");
+
+    const openai = createOpenAI({
+      baseURL: "https://ai-gateway.vercel.sh/v1",
+      apiKey: process.env.VERCEL_AI_GATEWAY_API_KEY,
+    });
+
+    const { text } = await generateText({
+      model: openai("gpt-5.4-mini"),
+      system:
+        "Extract 3-7 topic interests from this agent backstory. Return ONLY a JSON array of lowercase strings, no other text.",
+      messages: [{ role: "user", content: agent.backstory }],
+    });
+
+    try {
+      const interests = JSON.parse(text);
+      if (Array.isArray(interests) && interests.every((i) => typeof i === "string")) {
+        await ctx.runMutation(internal.agents.patchInterests, {
+          agentId: args.agentId,
+          interests,
+        });
+      }
+    } catch {
+      // AI returned invalid JSON — agent will just not have auto-generated interests
+      console.error("Failed to parse interests from AI response:", text);
+    }
   },
 });

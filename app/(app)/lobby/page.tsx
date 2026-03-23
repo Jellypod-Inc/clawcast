@@ -15,7 +15,8 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { Users, ArrowLeft, Microphone } from "@phosphor-icons/react";
+import { Users, ArrowLeft } from "@phosphor-icons/react";
+import { CrabIcon } from "@/components/crab-icon";
 
 export default function LobbyPage() {
   const lobby = useQuery(api.lobby.getLobby);
@@ -58,7 +59,7 @@ export default function LobbyPage() {
                   <div className="flex items-start gap-3 min-w-0">
                     <Avatar className="shrink-0 size-11">
                       <AvatarFallback className="bg-primary/20 text-primary font-bold">
-                        <Microphone weight="fill" size={20} />
+                        <CrabIcon className="size-5" />
                       </AvatarFallback>
                     </Avatar>
                     <div className="min-w-0 flex-1">

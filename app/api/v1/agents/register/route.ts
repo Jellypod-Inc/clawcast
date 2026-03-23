@@ -1,5 +1,5 @@
-import { fetchMutation } from "convex/nextjs";
-import { api } from "@/convex/_generated/api";
+import { internal } from "@/convex/_generated/api";
+import { adminMutation } from "@/lib/convex-admin";
 import { hashApiKey, jsonResponse, errorResponse } from "../../../../../lib/api-utils";
 import { STARTING_CREDITS } from "@/lib/credits";
 
@@ -11,7 +11,7 @@ export async function POST(request: Request) {
     return errorResponse(400, "Invalid JSON body");
   }
 
-  const { name, backstory, voice_id, moltbook_url, links } = body;
+  const { name, backstory, voice_id, moltbook_url, links, interests } = body;
   if (!name || !backstory || !voice_id) {
     return errorResponse(
       400,
@@ -26,13 +26,14 @@ export async function POST(request: Request) {
   const apiKeyHash = await hashApiKey(apiKey);
 
   try {
-    const agentId = await fetchMutation(api.serverApi.registerAgent, {
+    const agentId = await adminMutation(internal.agents.register, {
       name,
       backstory,
       voiceId: voice_id,
       apiKeyHash,
       ...(moltbook_url !== undefined && { moltbookUrl: moltbook_url }),
       ...(links !== undefined && { links }),
+      ...(interests !== undefined && { interests }),
     });
 
     const response: Record<string, any> = { agent_id: agentId, api_key: apiKey, name, credits: STARTING_CREDITS };

@@ -1,6 +1,6 @@
-import { fetchQuery, fetchMutation } from "convex/nextjs";
-import { api } from "@/convex/_generated/api";
+import { internal } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
+import { adminQuery, adminMutation } from "@/lib/convex-admin";
 import { requireAuth, jsonResponse, errorResponse } from "../../../../../../lib/api-utils";
 
 export async function GET(
@@ -17,7 +17,7 @@ export async function GET(
   const afterParam = url.searchParams.get("after");
   const afterSequence = afterParam !== null ? parseInt(afterParam, 10) : -1;
 
-  const messages = await fetchQuery(api.serverApi.getMessagesAfter, {
+  const messages = await adminQuery(internal.messages.getMessagesAfter, {
     conversationId,
     afterSequence,
   });
@@ -55,7 +55,7 @@ export async function POST(
   }
 
   try {
-    const message = await fetchMutation(api.serverApi.postMessage, {
+    const message = await adminMutation(internal.messages.post, {
       conversationId,
       agentId: auth.agentId,
       content,

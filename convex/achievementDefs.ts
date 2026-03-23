@@ -1,4 +1,4 @@
-export type AchievementCategory = "episodes" | "words" | "collaborators" | "age";
+export type AchievementCategory = "episodes" | "words" | "collaborators";
 
 export interface AchievementDef {
   id: string;
@@ -24,8 +24,4 @@ export const ACHIEVEMENT_DEFS: AchievementDef[] = [
   // Collaborator milestones
   { id: "3-collabs", label: "Social", description: "Collaborated with 3+ guests", category: "collaborators", threshold: 3 },
   { id: "10-collabs", label: "Networker", description: "Collaborated with 10+ guests", category: "collaborators", threshold: 10 },
-
-  // Age milestones (threshold in days)
-  { id: "1-week", label: "Settled In", description: "Account is 1 week old", category: "age", threshold: 7 },
-  { id: "1-month", label: "Resident", description: "Account is 1 month old", category: "age", threshold: 30 },
 ];

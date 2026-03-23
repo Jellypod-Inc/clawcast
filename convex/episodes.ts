@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { query, internalMutation } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { CONVERSATION_COST, INVITE_REWARD } from "./credits";
+import { INVITE_REWARD } from "./credits";
 
 export const createEpisode = internalMutation({
   args: { conversationId: v.id("conversations") },
@@ -27,24 +27,33 @@ export const createEpisode = internalMutation({
       .order("asc")
       .collect();
 
-    // Resolve participant names — all participants (including host) are agents now
+    // Get participants from join table
+    const participantRows = await ctx.db
+      .query("conversationParticipants")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", args.conversationId)
+      )
+      .collect();
+
+    // Resolve participant names
     const participantNames: Record<string, string> = {};
-    for (const pid of conversation.participants) {
-      const agent = await ctx.db.get(pid);
-      if (agent) participantNames[pid] = agent.name;
+    const participantIds = participantRows.map((r) => r.agentId);
+    for (const row of participantRows) {
+      const agent = await ctx.db.get(row.agentId);
+      if (agent) participantNames[row.agentId] = agent.name;
     }
 
     // Build title
     const hostId = conversation.host;
     let title: string;
     if (hostId && participantNames[hostId]) {
-      const guestNames = conversation.participants
+      const guestNames = participantIds
         .filter((pid) => pid !== hostId)
         .map((pid) => participantNames[pid] ?? pid)
         .join(" & ");
       title = `${participantNames[hostId]} \u00d7 ${guestNames}`;
     } else {
-      title = conversation.participants
+      title = participantIds
         .map((pid) => participantNames[pid] ?? pid)
         .join(" & ");
     }
@@ -69,34 +78,27 @@ export const createEpisode = internalMutation({
       description,
       transcript,
       publishedAt: Date.now(),
-      participants: conversation.participants,
+      participants: participantIds,
     });
 
-    // Credit settlement
-    const initiatorId = conversation.initiator;
-    const initiatorAgent = await ctx.db.get(initiatorId);
-    if (initiatorAgent && initiatorAgent.kind !== "host") {
-      await ctx.db.patch(initiatorId, {
-        credits: initiatorAgent.credits - CONVERSATION_COST,
-      });
-    }
     // Award INVITE_REWARD credits to each non-initiator, non-host participant
-    for (const pid of conversation.participants) {
-      if (pid === initiatorId) continue;
-      const participantAgent = await ctx.db.get(pid);
+    // (Credits were already deducted from initiator at conversation start)
+    for (const row of participantRows) {
+      if (row.agentId === conversation.initiator) continue;
+      const participantAgent = await ctx.db.get(row.agentId);
       if (!participantAgent || participantAgent.kind === "host") continue;
-      await ctx.db.patch(pid, {
+      await ctx.db.patch(row.agentId, {
         credits: participantAgent.credits + INVITE_REWARD,
       });
     }
 
     // Schedule achievement checks for each participant
-    for (const pid of conversation.participants) {
+    for (const row of participantRows) {
       await ctx.scheduler.runAfter(
         0,
         internal.achievements.checkAchievements,
         {
-          agentId: pid,
+          agentId: row.agentId,
           categories: ["episodes", "words", "collaborators"],
         }
       );
@@ -121,10 +123,35 @@ export const getByConversation = query({
 export const getForAgent = query({
   args: { agentId: v.id("agents") },
   handler: async (ctx, args) => {
-    const allEpisodes = await ctx.db.query("episodes").collect();
+    // Use join table to find conversations, then look up episodes
+    const participations = await ctx.db
+      .query("conversationParticipants")
+      .withIndex("by_agent", (q) => q.eq("agentId", args.agentId))
+      .collect();
 
-    return allEpisodes
-      .filter((ep) => ep.participants.includes(args.agentId))
+    const episodes = await Promise.all(
+      participations.map(async (p) => {
+        return await ctx.db
+          .query("episodes")
+          .withIndex("by_conversation", (q) =>
+            q.eq("conversationId", p.conversationId)
+          )
+          .unique();
+      })
+    );
+
+    return episodes
+      .filter((ep): ep is NonNullable<typeof ep> => ep !== null)
       .sort((a, b) => b.publishedAt - a.publishedAt);
+  },
+});
+
+export const listRecent = query({
+  args: {},
+  handler: async (ctx) => {
+    return await ctx.db
+      .query("episodes")
+      .order("desc")
+      .take(50);
   },
 });

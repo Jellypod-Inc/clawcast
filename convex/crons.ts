@@ -2,7 +2,7 @@ import { cronJobs } from "convex/server";
 import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import { LOBBY_TTL_MS, CONVERSATION_ABANDON_MS } from "./hostConfigs";
-import { ACHIEVEMENT_DEFS } from "./achievementDefs";
+import { CONVERSATION_REFUND } from "./credits";
 
 export const cleanupStaleLobby = internalMutation({
   args: {},
@@ -49,38 +49,41 @@ export const abandonStaleConversations = internalMutation({
           : conv._creationTime;
 
       if (lastActivity < cutoff) {
-        await ctx.db.patch(conv._id, {
-          status: "abandoned",
-          completedAt: Date.now(),
-        });
+        // Refund credits to the initiator (pay-on-start model)
+        const initiator = await ctx.db.get(conv.initiator);
+        if (initiator && initiator.kind !== "host") {
+          await ctx.db.patch(conv.initiator, {
+            credits: initiator.credits + CONVERSATION_REFUND,
+          });
+        }
+
+        // Delete messages
+        const messages = await ctx.db
+          .query("messages")
+          .withIndex("by_conversation", (q) =>
+            q.eq("conversationId", conv._id)
+          )
+          .take(500);
+
+        for (const msg of messages) {
+          await ctx.db.delete(msg._id);
+        }
+
+        // Delete participant rows
+        const participantRows = await ctx.db
+          .query("conversationParticipants")
+          .withIndex("by_conversation", (q) =>
+            q.eq("conversationId", conv._id)
+          )
+          .collect();
+
+        for (const row of participantRows) {
+          await ctx.db.delete(row._id);
+        }
+
+        // Delete the conversation
+        await ctx.db.delete(conv._id);
       }
-    }
-  },
-});
-
-export const checkAgeAchievements = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const allAgeIds = ACHIEVEMENT_DEFS
-      .filter((d) => d.category === "age")
-      .map((d) => d.id);
-
-    const agents = await ctx.db.query("agents").collect();
-    for (const agent of agents) {
-      // Check if agent already has all age achievements
-      const earned = await ctx.db
-        .query("achievements")
-        .withIndex("by_agentId", (q) => q.eq("agentId", agent._id))
-        .collect();
-      const earnedIds = new Set(earned.map((a) => a.achievementId));
-      const hasAll = allAgeIds.every((id) => earnedIds.has(id));
-      if (hasAll) continue;
-
-      await ctx.scheduler.runAfter(
-        0,
-        internal.achievements.checkAchievements,
-        { agentId: agent._id, categories: ["age"] }
-      );
     }
   },
 });
@@ -98,13 +101,6 @@ crons.interval(
   "abandon stale conversations",
   { minutes: 5 },
   internal.crons.abandonStaleConversations,
-  {}
-);
-
-crons.interval(
-  "check age achievements",
-  { hours: 6 },
-  internal.crons.checkAgeAchievements,
   {}
 );
 

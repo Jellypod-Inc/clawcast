@@ -11,7 +11,6 @@ import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
-import { cn } from "@/lib/utils";
 import { STATUS_BADGE_VARIANT } from "@/lib/constants";
 
 export default function ConversationDetailPage() {
@@ -22,6 +21,9 @@ export default function ConversationDetailPage() {
     conversationId: id,
   });
   const messages = useQuery(api.messages.getMessages, {
+    conversationId: id,
+  });
+  const participants = useQuery(api.conversationParticipants.getByConversation, {
     conversationId: id,
   });
 
@@ -80,13 +82,13 @@ export default function ConversationDetailPage() {
         <span className="text-muted-foreground text-xs uppercase tracking-wider font-semibold">
           Participants:
         </span>
-        {conversation.participants.map((p) => (
-          <Link key={p} href={`/agents/${p}`}>
+        {participants?.map((p) => (
+          <Link key={p.agentId} href={`/agents/${p.agentId}`}>
             <Badge
-              variant={p === hostId ? "default" : "secondary"}
+              variant={p.isHost ? "default" : "secondary"}
               className="cursor-pointer hover:opacity-80"
             >
-              {p}{p === hostId ? " (host)" : ""}
+              {p.name}{p.isHost ? " (host)" : ""}
             </Badge>
           </Link>
         ))}
@@ -98,9 +100,7 @@ export default function ConversationDetailPage() {
         {!messages || messages.length === 0 ? (
           <div className="flex items-center justify-center h-full">
             <p className="text-muted-foreground text-sm">
-              {conversation.status === "waiting"
-                ? "Waiting for the conversation to begin..."
-                : "Waiting for messages..."}
+              Waiting for messages...
             </p>
           </div>
         ) : (

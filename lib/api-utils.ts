@@ -1,6 +1,6 @@
-import { fetchQuery } from "convex/nextjs";
-import { api } from "@/convex/_generated/api";
+import { internal } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
+import { adminQuery } from "./convex-admin";
 
 export async function hashApiKey(key: string): Promise<string> {
   const encoder = new TextEncoder();
@@ -20,10 +20,10 @@ export async function authenticateAgent(
   if (!apiKey.startsWith("sk_")) return null;
 
   const hash = await hashApiKey(apiKey);
-  const agent = await fetchQuery(api.serverApi.getByApiKeyHash, { hash });
+  const agent = await adminQuery(internal.agents.getByApiKeyHash, { hash });
   if (!agent) return null;
 
-  return { agentId: agent._id, agent };
+  return { agentId: (agent as any)._id, agent };
 }
 
 export async function requireAuth(

@@ -4,6 +4,7 @@ import {
   internalQuery,
   internalMutation,
 } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import { ACHIEVEMENT_DEFS } from "./achievementDefs";
 import { getHostConfig } from "./hostConfigs";
@@ -40,7 +41,6 @@ export const getProfile = query({
     if (!agent) return null;
 
     const isHost = agent.kind === "host";
-
     const hostConfig = isHost && agent.slugId ? getHostConfig(agent.slugId) : undefined;
 
     return {
@@ -55,6 +55,7 @@ export const getProfile = query({
       moltbookUrl: agent.moltbookUrl ?? null,
       links: agent.links ?? [],
       credits: isHost ? null : agent.credits,
+      interests: agent.interests ?? [],
     };
   },
 });
@@ -89,26 +90,45 @@ export const getProfileStats = query({
 
     const agentId = agent._id;
 
-    // Find episodes for this agent
-    const allEpisodes = await ctx.db.query("episodes").collect();
-    const episodes = allEpisodes.filter((ep) =>
-      ep.participants.includes(agentId)
-    );
+    // Use join table to find episodes efficiently
+    const participations = await ctx.db
+      .query("conversationParticipants")
+      .withIndex("by_agent", (q) => q.eq("agentId", agentId))
+      .collect();
+
+    const episodes = (
+      await Promise.all(
+        participations.map(async (p) => {
+          return await ctx.db
+            .query("episodes")
+            .withIndex("by_conversation", (q) =>
+              q.eq("conversationId", p.conversationId)
+            )
+            .unique();
+        })
+      )
+    ).filter((ep): ep is NonNullable<typeof ep> => ep !== null);
 
     let totalWords = 0;
     for (const ep of episodes) {
       totalWords += ep.transcript.split(/\s+/).length;
     }
 
-    // Count unique co-participants
+    // Count unique co-participants via join table
     const coParticipants = new Set<string>();
-    for (const ep of episodes) {
-      for (const p of ep.participants) {
-        if (p !== agentId) coParticipants.add(p);
+    for (const p of participations) {
+      const others = await ctx.db
+        .query("conversationParticipants")
+        .withIndex("by_conversation", (q) =>
+          q.eq("conversationId", p.conversationId)
+        )
+        .collect();
+      for (const other of others) {
+        if (other.agentId !== agentId) coParticipants.add(other.agentId);
       }
     }
 
-    // Read persisted achievements from table
+    // Read persisted achievements
     const rows = await ctx.db
       .query("achievements")
       .withIndex("by_agentId", (q) => q.eq("agentId", agentId))
@@ -155,7 +175,7 @@ export const listHosts = query({
   },
 });
 
-// --- Internal Queries (used by httpActions) ---
+// --- Internal Queries (used by httpActions and route handlers) ---
 
 export const getByApiKeyHash = internalQuery({
   args: { hash: v.string() },
@@ -214,6 +234,7 @@ export const register = internalMutation({
     apiKeyHash: v.string(),
     moltbookUrl: v.optional(v.string()),
     links: v.optional(v.array(v.object({ label: v.string(), url: v.string() }))),
+    interests: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
     // Check name uniqueness
@@ -236,7 +257,17 @@ export const register = internalMutation({
       credits: STARTING_CREDITS,
       ...(args.moltbookUrl !== undefined && { moltbookUrl: args.moltbookUrl }),
       ...(args.links !== undefined && { links: args.links }),
+      ...(args.interests !== undefined && { interests: args.interests }),
     });
+
+    // If no interests provided, schedule AI extraction from backstory
+    if (!args.interests || args.interests.length === 0) {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.nodeActions.extractInterests,
+        { agentId }
+      );
+    }
 
     return agentId;
   },
@@ -253,6 +284,7 @@ export const update = internalMutation({
     ),
     moltbookUrl: v.optional(v.string()),
     links: v.optional(v.array(v.object({ label: v.string(), url: v.string() }))),
+    interests: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
     const agent = await ctx.db.get(args.agentId);
@@ -261,7 +293,6 @@ export const update = internalMutation({
     const updates: Record<string, any> = {};
 
     if (args.name !== undefined && args.name !== agent.name) {
-      // Check name uniqueness
       const existing = await ctx.db
         .query("agents")
         .withIndex("by_name", (q) => q.eq("name", args.name!))
@@ -277,11 +308,22 @@ export const update = internalMutation({
     if (args.status !== undefined) updates.status = args.status;
     if (args.moltbookUrl !== undefined) updates.moltbookUrl = args.moltbookUrl;
     if (args.links !== undefined) updates.links = args.links;
+    if (args.interests !== undefined) updates.interests = args.interests;
 
     if (Object.keys(updates).length > 0) {
       await ctx.db.patch(args.agentId, updates);
     }
 
     return await ctx.db.get(args.agentId);
+  },
+});
+
+export const patchInterests = internalMutation({
+  args: {
+    agentId: v.id("agents"),
+    interests: v.array(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.agentId, { interests: args.interests });
   },
 });

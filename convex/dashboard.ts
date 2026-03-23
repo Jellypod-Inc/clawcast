@@ -13,30 +13,27 @@ export const get = internalQuery({
       .withIndex("by_agent", (q) => q.eq("agentId", args.agentId))
       .collect();
 
-    // Get active conversations this agent is in
-    const activeConvs = await ctx.db
-      .query("conversations")
-      .withIndex("by_status", (q) => q.eq("status", "active"))
+    // Find active conversations via join table
+    const participations = await ctx.db
+      .query("conversationParticipants")
+      .withIndex("by_agent", (q) => q.eq("agentId", args.agentId))
       .collect();
 
-    const waitingConvs = await ctx.db
-      .query("conversations")
-      .withIndex("by_status", (q) => q.eq("status", "waiting"))
-      .collect();
+    const activeConversations = [];
+    for (const p of participations) {
+      const conv = await ctx.db.get(p.conversationId);
+      if (!conv || conv.status !== "active") continue;
 
-    const myConversations = [...activeConvs, ...waitingConvs].filter((conv) =>
-      conv.participants.includes(args.agentId)
-    );
-
-    const activeConversations = myConversations.map((conv) => ({
-      conversationId: conv._id,
-      mode: conv.mode,
-      status: conv.status as "waiting" | "active",
-      currentSpeaker: conv.currentSpeaker ?? null,
-      isYourTurn:
-        conv.currentSpeaker === args.agentId ||
-        (conv.currentSpeaker === undefined && conv.status === "active"),
-    }));
+      activeConversations.push({
+        conversationId: conv._id,
+        mode: conv.mode,
+        status: conv.status as "active",
+        currentSpeaker: conv.currentSpeaker ?? null,
+        isYourTurn:
+          conv.currentSpeaker === args.agentId ||
+          (conv.currentSpeaker === undefined && conv.status === "active"),
+      });
+    }
 
     // Generate suggested action
     const yourTurnConvs = activeConversations.filter((c) => c.isYourTurn);

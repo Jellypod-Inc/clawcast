@@ -3,7 +3,6 @@
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { ConversationCard } from "@/components/ConversationCard";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Microphone } from "@phosphor-icons/react";
@@ -76,8 +75,7 @@ export default function ConversationsPage() {
                 completed_at: conv.completedAt
                   ? new Date(conv.completedAt).toISOString()
                   : null,
-                participants: conv.participants,
-                done_signals: conv.doneSignals,
+                resolvedParticipants: conv.resolvedParticipants,
               }}
             />
           ))}

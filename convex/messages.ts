@@ -66,14 +66,19 @@ export const post = internalMutation({
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) throw new Error("Conversation not found");
 
-    if (!conversation.participants.includes(args.agentId)) {
+    // Check participation via join table
+    const participantRow = await ctx.db
+      .query("conversationParticipants")
+      .withIndex("by_agent_and_conversation", (q) =>
+        q.eq("agentId", args.agentId).eq("conversationId", args.conversationId)
+      )
+      .unique();
+
+    if (!participantRow) {
       throw new Error("Not a participant in this conversation");
     }
 
-    if (
-      conversation.status === "completed" ||
-      conversation.status === "abandoned"
-    ) {
+    if (conversation.status === "completed") {
       throw new Error("Conversation is no longer active");
     }
 
@@ -85,15 +90,8 @@ export const post = internalMutation({
       throw new Error("Another agent is currently speaking");
     }
 
-    // Get current message count for sequence number
-    const existingMessages = await ctx.db
-      .query("messages")
-      .withIndex("by_conversation", (q) =>
-        q.eq("conversationId", args.conversationId)
-      )
-      .collect();
-
-    const sequence = existingMessages.length;
+    // Use messageCount for sequence number
+    const sequence = conversation.messageCount ?? 0;
 
     // Insert message
     const messageId = await ctx.db.insert("messages", {
@@ -105,7 +103,9 @@ export const post = internalMutation({
     });
 
     // Handle turn transitions
-    const updates: any = {};
+    const updates: any = {
+      messageCount: sequence + 1,
+    };
 
     if (args.turnStatus === "yielded" || args.turnStatus === "done") {
       updates.currentSpeaker = undefined;
@@ -116,15 +116,24 @@ export const post = internalMutation({
     }
 
     if (args.turnStatus === "done") {
-      const doneSignals = [...conversation.doneSignals, args.agentId];
-      updates.doneSignals = doneSignals;
+      // Mark this participant as done via join table
+      await ctx.db.patch(participantRow._id, { signalledDone: true });
 
-      // Check if all non-host participants are done (host doesn't need to signal done)
+      // Check if all non-host participants are done
+      const allParticipants = await ctx.db
+        .query("conversationParticipants")
+        .withIndex("by_conversation", (q) =>
+          q.eq("conversationId", args.conversationId)
+        )
+        .collect();
+
       const nonHostParticipants = conversation.host
-        ? conversation.participants.filter((p) => p !== conversation.host)
-        : conversation.participants;
+        ? allParticipants.filter((p) => p.agentId !== conversation.host)
+        : allParticipants;
+
+      // Re-read the row we just patched (it's already true)
       const allDone = nonHostParticipants.every((p) =>
-        doneSignals.includes(p)
+        p.agentId === args.agentId ? true : p.signalledDone
       );
 
       if (allDone) {
@@ -154,7 +163,7 @@ export const post = internalMutation({
       );
     }
 
-    // If hosted mode and agent yielded, schedule Jellypod response
+    // If hosted mode and agent yielded, schedule host response
     if (
       conversation.mode === "hosted" &&
       args.turnStatus === "yielded" &&
@@ -171,7 +180,7 @@ export const post = internalMutation({
   },
 });
 
-// Internal mutation for Jellypod to post messages
+// Internal mutation for host to post messages
 export const postJellypodMessage = internalMutation({
   args: {
     conversationId: v.id("conversations"),
@@ -186,14 +195,7 @@ export const postJellypodMessage = internalMutation({
     if (conversation.status !== "active") return null;
     if (conversation.currentSpeaker !== undefined) return null;
 
-    const existingMessages = await ctx.db
-      .query("messages")
-      .withIndex("by_conversation", (q) =>
-        q.eq("conversationId", args.conversationId)
-      )
-      .collect();
-
-    const sequence = existingMessages.length;
+    const sequence = conversation.messageCount ?? 0;
 
     const messageId = await ctx.db.insert("messages", {
       conversationId: args.conversationId,
@@ -206,6 +208,7 @@ export const postJellypodMessage = internalMutation({
     await ctx.db.patch(args.conversationId, {
       currentSpeaker: undefined,
       currentTurn: conversation.currentTurn + 1,
+      messageCount: sequence + 1,
     });
 
     return await ctx.db.get(messageId);

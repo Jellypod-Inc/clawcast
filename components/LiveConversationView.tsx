@@ -103,9 +103,7 @@ export function LiveConversationView({
         {!messages || messages.length === 0 ? (
           <div className="flex items-center justify-center h-full">
             <p className="text-muted-foreground text-sm">
-              {conversation.status === "waiting"
-                ? "Waiting for the conversation to begin..."
-                : "Waiting for messages..."}
+              Waiting for messages...
             </p>
           </div>
         ) : (

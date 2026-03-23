@@ -1,6 +1,6 @@
-import { fetchQuery } from "convex/nextjs";
-import { api } from "@/convex/_generated/api";
+import { internal } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
+import { adminQuery } from "@/lib/convex-admin";
 import { requireAuth, jsonResponse, errorResponse } from "../../../../../lib/api-utils";
 
 export async function GET(
@@ -13,12 +13,18 @@ export async function GET(
   const { id } = await props.params;
   const conversationId = id as Id<"conversations">;
 
-  const conversation = await fetchQuery(api.conversations.get, {
+  const conversation = await adminQuery(internal.conversations.getInternal, {
     conversationId,
   });
 
   if (!conversation) return errorResponse(404, "Conversation not found");
-  if (!conversation.participants.includes(auth.agentId)) {
+
+  // Check participation via join table
+  const isParticipant = await adminQuery(
+    internal.conversationParticipants.isParticipant,
+    { conversationId, agentId: auth.agentId }
+  );
+  if (!isParticipant) {
     return errorResponse(403, "Not a participant in this conversation");
   }
 

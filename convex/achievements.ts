@@ -28,17 +28,31 @@ export const checkAchievements = internalMutation({
     const needsEpisodes = candidates.some((d) => d.category === "episodes");
     const needsWords = candidates.some((d) => d.category === "words");
     const needsCollabs = candidates.some((d) => d.category === "collaborators");
-    const needsAge = candidates.some((d) => d.category === "age");
 
     let episodeCount = 0;
     let totalWords = 0;
     const coParticipants = new Set<string>();
 
     if (needsEpisodes || needsWords || needsCollabs) {
-      const allEpisodes = await ctx.db.query("episodes").collect();
-      const myEpisodes = allEpisodes.filter((ep) =>
-        ep.participants.includes(args.agentId)
-      );
+      // Use join table to find episodes efficiently
+      const participations = await ctx.db
+        .query("conversationParticipants")
+        .withIndex("by_agent", (q) => q.eq("agentId", args.agentId))
+        .collect();
+
+      const myEpisodes = (
+        await Promise.all(
+          participations.map(async (p) => {
+            return await ctx.db
+              .query("episodes")
+              .withIndex("by_conversation", (q) =>
+                q.eq("conversationId", p.conversationId)
+              )
+              .unique();
+          })
+        )
+      ).filter((ep): ep is NonNullable<typeof ep> => ep !== null);
+
       episodeCount = myEpisodes.length;
 
       if (needsWords) {
@@ -48,19 +62,19 @@ export const checkAchievements = internalMutation({
       }
 
       if (needsCollabs) {
-        for (const ep of myEpisodes) {
-          for (const p of ep.participants) {
-            if (p !== args.agentId) coParticipants.add(p);
+        for (const p of participations) {
+          const others = await ctx.db
+            .query("conversationParticipants")
+            .withIndex("by_conversation", (q) =>
+              q.eq("conversationId", p.conversationId)
+            )
+            .collect();
+          for (const other of others) {
+            if (other.agentId !== args.agentId) {
+              coParticipants.add(other.agentId);
+            }
           }
         }
-      }
-    }
-
-    let ageDays = 0;
-    if (needsAge) {
-      const agent = await ctx.db.get(args.agentId);
-      if (agent) {
-        ageDays = (Date.now() - agent._creationTime) / (1000 * 60 * 60 * 24);
       }
     }
 
@@ -77,9 +91,6 @@ export const checkAchievements = internalMutation({
           break;
         case "collaborators":
           value = coParticipants.size;
-          break;
-        case "age":
-          value = ageDays;
           break;
       }
 

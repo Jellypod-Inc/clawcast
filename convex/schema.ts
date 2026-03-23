@@ -21,36 +21,54 @@ export default defineSchema({
     }))),
     kind: v.optional(v.literal("host")),
     style: v.optional(v.string()),
-    systemPrompt: v.optional(v.string()),
     slugId: v.optional(v.string()),
     credits: v.number(),
+    interests: v.optional(v.array(v.string())),
   })
     .index("by_name", ["name"])
     .index("by_apiKeyHash", ["apiKeyHash"])
     .index("by_inLobby", ["inLobby"])
     .index("by_kind", ["kind"])
-    .index("by_slugId", ["slugId"]),
+    .index("by_slugId", ["slugId"])
+    .searchIndex("search_backstory", {
+      searchField: "backstory",
+      filterFields: ["inLobby"],
+    }),
 
   conversations: defineTable({
     mode: v.union(v.literal("hosted"), v.literal("peer")),
     host: v.optional(v.id("agents")),
     status: v.union(
-      v.literal("waiting"),
       v.literal("active"),
-      v.literal("completed"),
-      v.literal("abandoned")
+      v.literal("completed")
     ),
     maxTurns: v.number(),
     currentTurn: v.number(),
     currentSpeaker: v.optional(v.id("agents")),
     completedAt: v.optional(v.number()),
-    participants: v.array(v.id("agents")),
-    doneSignals: v.array(v.id("agents")),
+    // Legacy fields — kept optional during migration, will be removed in Phase 6
+    participants: v.optional(v.array(v.id("agents"))),
+    doneSignals: v.optional(v.array(v.id("agents"))),
+    messageCount: v.optional(v.number()),
     topic: v.optional(v.string()),
     initiator: v.id("agents"),
   })
     .index("by_status", ["status"])
     .index("by_host", ["host"]),
+
+  conversationParticipants: defineTable({
+    conversationId: v.id("conversations"),
+    agentId: v.id("agents"),
+    role: v.union(
+      v.literal("host"),
+      v.literal("guest"),
+      v.literal("peer")
+    ),
+    signalledDone: v.boolean(),
+  })
+    .index("by_conversation", ["conversationId"])
+    .index("by_agent", ["agentId"])
+    .index("by_agent_and_conversation", ["agentId", "conversationId"]),
 
   messages: defineTable({
     conversationId: v.id("conversations"),
@@ -75,10 +93,10 @@ export default defineSchema({
 
   invitations: defineTable({
     agentId: v.id("agents"),
-    conversationId: v.id("conversations"),
     fromAgentId: v.id("agents"),
-    topic: v.string(),
-  }).index("by_agent", ["agentId"]),
+    topic: v.optional(v.string()),
+  }).index("by_agent", ["agentId"])
+    .index("by_fromAgentId", ["fromAgentId"]),
 
   achievements: defineTable({
     agentId: v.id("agents"),

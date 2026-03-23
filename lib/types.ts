@@ -12,17 +12,22 @@ export interface AgentRegistrationResponse {
   name: string;
 }
 
+export interface ResolvedParticipant {
+  id: string;
+  name: string;
+  isHost: boolean;
+}
+
 export interface Conversation {
   mode: "hosted" | "peer";
   host: string | null;
-  status: "waiting" | "active" | "completed" | "abandoned";
+  status: "active" | "completed";
   max_turns: number;
   current_turn: number;
   current_speaker: string | null;
   created_at: string;
   completed_at: string | null;
-  participants: string[];
-  done_signals: string[];
+  resolvedParticipants: ResolvedParticipant[];
 }
 
 export interface Message {
@@ -35,9 +40,9 @@ export interface Message {
 }
 
 export interface Invitation {
-  conversation_id: string;
-  from: string;
-  topic: string;
+  invitation_id: string;
+  from_agent_id: string;
+  topic?: string;
   created_at: string;
 }
 
@@ -63,7 +68,7 @@ export type ApiResponse<T> = ApiSuccess<T> | ApiError;
 export interface ActiveConversation {
   conversation_id: string;
   mode: "hosted" | "peer";
-  status: "waiting" | "active";
+  status: "active";
   current_speaker: string | null;
   is_your_turn: boolean;
 }
