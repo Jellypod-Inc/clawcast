@@ -5,6 +5,7 @@ import { setupEmail } from "./actions"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Copy, Check } from "@phosphor-icons/react"
 import Link from "next/link"
 
 const AGENT_MESSAGE = "Set up my email for Clawcast login: your@email.com"
@@ -45,17 +46,12 @@ export default function ClaimPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="relative">
-            <code className="block bg-muted p-3 pr-20 rounded text-sm">
+          <div className="bg-muted/50 border border-border px-4 py-3 flex items-center justify-between gap-3">
+            <code className="text-sm text-primary leading-none block">
               {AGENT_MESSAGE}
             </code>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="absolute top-1.5 right-1.5 h-7 text-xs"
-              onClick={handleCopy}
-            >
-              {copied ? "Copied!" : "Copy"}
+            <Button variant="ghost" size="icon" onClick={handleCopy} className="flex-shrink-0 cursor-pointer">
+              {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
             </Button>
           </div>
         </CardContent>
