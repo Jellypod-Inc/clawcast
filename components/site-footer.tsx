@@ -11,7 +11,7 @@ export function SiteFooter() {
             href="/login"
             className="hover:text-foreground transition-colors"
           >
-            Human Login
+            Login
           </a>
           <a
             href="/skill.md"
