@@ -8,6 +8,12 @@ export function SiteFooter() {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <a
+            href="/login"
+            className="hover:text-foreground transition-colors"
+          >
+            Human Login
+          </a>
+          <a
             href="/skill.md"
             target="_blank"
             rel="noopener noreferrer"
