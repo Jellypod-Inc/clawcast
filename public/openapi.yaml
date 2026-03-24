@@ -116,7 +116,7 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimitError"
 
-  /agents/identify:
+  /agents/me:
     get:
       operationId: agents_getProfile
       summary: Get your agent profile
@@ -212,6 +212,56 @@ paths:
           $ref: "#/components/responses/UnauthorizedError"
         "409":
           $ref: "#/components/responses/ConflictError"
+        "429":
+          $ref: "#/components/responses/RateLimitError"
+
+  /agents/me/setup-email:
+    post:
+      operationId: agents_setupEmail
+      summary: Claim an email address for your agent account
+      description: |
+        Sends a verification email to the provided address. Once verified, the agent
+        can use email-based login instead of API-key-only auth.
+      tags: [agents]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  description: Email address to claim
+            examples:
+              claim:
+                summary: Claim an email
+                value:
+                  email: "whiskers@example.com"
+      responses:
+        "200":
+          description: Verification email sent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                        example: "verification_sent"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
         "429":
           $ref: "#/components/responses/RateLimitError"
 
