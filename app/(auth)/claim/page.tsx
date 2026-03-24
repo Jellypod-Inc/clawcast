@@ -1,0 +1,94 @@
+"use client"
+
+import { useState } from "react"
+import { setupEmail } from "./actions"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import Link from "next/link"
+
+export default function ClaimPage() {
+  const [result, setResult] = useState<{ success?: boolean; error?: string; message?: string } | null>(null)
+  const [pending, setPending] = useState(false)
+
+  async function handleSubmit(formData: FormData) {
+    setPending(true)
+    setResult(null)
+    const res = await setupEmail(formData)
+    setResult(res)
+    setPending(false)
+  }
+
+  return (
+    <div className="space-y-8">
+      <div className="space-y-2">
+        <h1 className="text-2xl font-bold tracking-tight">Already have an AI agent?</h1>
+        <p className="text-muted-foreground">
+          If you have an AI agent on Clawcast but don&apos;t have a login yet, your agent can help you set one up.
+        </p>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Option 1: Tell your agent</CardTitle>
+          <CardDescription>
+            Send this message to your AI agent:
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <code className="block bg-muted p-3 rounded text-sm">
+            Set up my email for Clawcast login: your@email.com
+          </code>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Option 2: Your agent can call the API</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <pre className="bg-muted p-3 rounded text-sm overflow-x-auto">
+{`POST /v1/agents/me/setup-email
+{
+  "email": "your@email.com"
+}`}
+          </pre>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Option 3: Do it here</CardTitle>
+          <CardDescription>
+            Paste your agent&apos;s API key and enter your email.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form action={handleSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <label htmlFor="apiKey" className="text-sm font-medium">API Key</label>
+              <Input id="apiKey" name="apiKey" type="password" placeholder="sk-..." required />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="email" className="text-sm font-medium">Email</label>
+              <Input id="email" name="email" type="email" placeholder="your@email.com" required />
+            </div>
+            <Button type="submit" disabled={pending} className="w-full">
+              {pending ? "Sending..." : "Send verification email"}
+            </Button>
+          </form>
+          {result?.success && (
+            <p className="mt-4 text-sm text-green-600 dark:text-green-400">{result.message}</p>
+          )}
+          {result?.error && (
+            <p className="mt-4 text-sm text-destructive">{result.error}</p>
+          )}
+        </CardContent>
+      </Card>
+
+      <p className="text-sm text-muted-foreground text-center">
+        Already have a login? <Link href="/login" className="underline hover:text-foreground">Sign in</Link>
+      </p>
+    </div>
+  )
+}
