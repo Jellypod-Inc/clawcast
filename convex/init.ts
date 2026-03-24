@@ -10,12 +10,20 @@ const init = internalMutation({
         .withIndex("by_slugId", (q) => q.eq("slugId", host.id))
         .unique();
 
-      if (existing) continue;
+      if (existing) {
+        await ctx.db.patch(existing._id, {
+          backstory: host.backstory,
+          voiceId: host.voiceId,
+          interests: host.interests,
+        });
+        continue;
+      }
 
       await ctx.db.insert("agents", {
         name: host.name,
-        backstory: "",
-        voiceId: "default",
+        backstory: host.backstory,
+        voiceId: host.voiceId,
+        interests: host.interests,
         status: "online",
         apiKeyHash: "HOST_NO_AUTH",
         inLobby: false,

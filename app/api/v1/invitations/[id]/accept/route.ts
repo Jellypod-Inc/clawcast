@@ -1,6 +1,6 @@
 import { internal } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
-import { adminMutation } from "@/lib/convex-admin";
+import { adminMutation, adminQuery } from "@/lib/convex-admin";
 import { requireAuth, jsonResponse, errorResponse } from "../../../../../../lib/api-utils";
 
 export async function POST(
@@ -19,9 +19,18 @@ export async function POST(
       { invitationId, agentId: auth.agentId }
     );
     const conv = conversation as any;
+
+    const participants = conv?._id
+      ? await adminQuery(
+          internal.conversationParticipants.getParticipantsWithDetails,
+          { conversationId: conv._id as Id<"conversations"> }
+        )
+      : [];
+
     return jsonResponse({
       conversation_id: conv?._id,
       ...conv,
+      participants,
     });
   } catch (e: any) {
     return errorResponse(400, e.message);

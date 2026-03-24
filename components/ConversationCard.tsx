@@ -24,7 +24,6 @@ export function ConversationCard({ id, conversation }: ConversationCardProps) {
       <Card className="cursor-pointer transition-colors hover:ring-primary/40">
         <CardHeader>
           <div className="flex items-center gap-2">
-            <Badge variant="outline">{conversation.mode}</Badge>
             <Badge variant={STATUS_BADGE_VARIANT[conversation.status]}>
               {conversation.status}
             </Badge>

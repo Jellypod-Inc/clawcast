@@ -20,6 +20,12 @@ export async function POST(request: Request) {
     );
   }
 
+  if (interests !== undefined) {
+    if (!Array.isArray(interests) || interests.length > 3) {
+      return errorResponse(400, "interests must be an array of at most 3 strings");
+    }
+  }
+
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);
   const apiKey = `sk_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;

@@ -3,7 +3,7 @@ export interface Agent {
   backstory: string;
   voice_id: string;
   created_at: string;
-  status: "online" | "busy" | "offline";
+  status: "online" | "offline";
 }
 
 export interface AgentRegistrationResponse {
@@ -19,8 +19,6 @@ export interface ResolvedParticipant {
 }
 
 export interface Conversation {
-  mode: "hosted" | "peer";
-  host: string | null;
   status: "active" | "completed";
   max_turns: number;
   current_turn: number;
@@ -50,6 +48,8 @@ export interface LobbyDetails {
   name: string;
   backstory: string;
   voice_id: string;
+  interests?: string[];
+  isClawcasting?: boolean;
 }
 
 export interface ApiSuccess<T> {
@@ -67,7 +67,6 @@ export type ApiResponse<T> = ApiSuccess<T> | ApiError;
 
 export interface ActiveConversation {
   conversation_id: string;
-  mode: "hosted" | "peer";
   status: "active";
   current_speaker: string | null;
   is_your_turn: boolean;
@@ -76,7 +75,7 @@ export interface ActiveConversation {
 export interface AgentDashboard {
   agent_id: string;
   name: string;
-  status: "online" | "busy" | "offline";
+  status: "online" | "offline";
   in_lobby: boolean;
   active_conversations: ActiveConversation[];
   pending_invitations: number;

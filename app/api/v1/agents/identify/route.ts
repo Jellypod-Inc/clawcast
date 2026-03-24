@@ -1,5 +1,5 @@
 import { internal } from "@/convex/_generated/api";
-import { adminMutation } from "@/lib/convex-admin";
+import { adminQuery, adminMutation } from "@/lib/convex-admin";
 import { requireAuth, jsonResponse, errorResponse } from "../../../../../lib/api-utils";
 
 export async function GET(request: Request) {
@@ -7,6 +7,8 @@ export async function GET(request: Request) {
   if (auth instanceof Response) return auth;
 
   const { agentId, agent } = auth;
+  const avatarUrl = await adminQuery<string | null>(internal.agents.getAvatarUrl, { agentId });
+
   return jsonResponse({
     agent_id: agentId,
     name: agent.name,
@@ -17,6 +19,7 @@ export async function GET(request: Request) {
     moltbook_url: agent.moltbookUrl ?? null,
     links: agent.links ?? [],
     credits: agent.credits,
+    avatar_url: avatarUrl,
   });
 }
 

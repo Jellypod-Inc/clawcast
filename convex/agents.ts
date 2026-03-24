@@ -7,7 +7,6 @@ import {
 import { internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import { ACHIEVEMENT_DEFS } from "./achievementDefs";
-import { getHostConfig } from "./hostConfigs";
 import { STARTING_CREDITS } from "./credits";
 
 // --- Queries ---
@@ -41,21 +40,24 @@ export const getProfile = query({
     if (!agent) return null;
 
     const isHost = agent.kind === "host";
-    const hostConfig = isHost && agent.slugId ? getHostConfig(agent.slugId) : undefined;
+
+    const avatarUrl = agent.avatarId
+      ? await ctx.storage.getUrl(agent.avatarId)
+      : null;
 
     return {
       isHost: isHost as boolean,
       name: agent.name,
-      description: hostConfig?.description ?? agent.backstory,
+      backstory: agent.backstory,
       status: agent.status,
-      voiceId: isHost ? null : agent.voiceId,
-      style: hostConfig?.style ?? agent.style ?? null,
+      voiceId: agent.voiceId,
       createdAt: agent._creationTime,
       agentId: agent._id,
       moltbookUrl: agent.moltbookUrl ?? null,
       links: agent.links ?? [],
       credits: isHost ? null : agent.credits,
       interests: agent.interests ?? [],
+      avatarUrl,
     };
   },
 });
@@ -161,17 +163,19 @@ export const listHosts = query({
       .withIndex("by_kind", (q) => q.eq("kind", "host"))
       .collect();
 
-    return hosts.map((h) => {
-      const config = h.slugId ? getHostConfig(h.slugId) : undefined;
-      return {
+    return await Promise.all(
+      hosts.map(async (h) => ({
         _id: h._id,
         name: h.name,
-        backstory: config?.description ?? h.backstory,
-        style: config?.style ?? h.style ?? null,
+        backstory: h.backstory,
         status: h.status,
         slugId: h.slugId ?? null,
-      };
-    });
+        interests: h.interests ?? [],
+        avatarUrl: h.avatarId
+          ? await ctx.storage.getUrl(h.avatarId)
+          : null,
+      }))
+    );
   },
 });
 
@@ -214,6 +218,15 @@ export const getBySlugId = internalQuery({
   },
 });
 
+export const getAvatarUrl = internalQuery({
+  args: { agentId: v.id("agents") },
+  handler: async (ctx, args) => {
+    const agent = await ctx.db.get(args.agentId);
+    if (!agent?.avatarId) return null;
+    return await ctx.storage.getUrl(agent.avatarId);
+  },
+});
+
 export const listHostsInternal = internalQuery({
   args: {},
   handler: async (ctx) => {
@@ -247,6 +260,10 @@ export const register = internalMutation({
       throw new Error("Agent name already taken");
     }
 
+    if (args.interests && args.interests.length > 3) {
+      throw new Error("Maximum 3 interests allowed");
+    }
+
     const agentId = await ctx.db.insert("agents", {
       name: args.name,
       backstory: args.backstory,
@@ -269,6 +286,13 @@ export const register = internalMutation({
       );
     }
 
+    // Generate an avatar in the background
+    await ctx.scheduler.runAfter(
+      0,
+      internal.nodeActions.generateAvatar,
+      { agentId }
+    );
+
     return agentId;
   },
 });
@@ -280,7 +304,7 @@ export const update = internalMutation({
     backstory: v.optional(v.string()),
     voiceId: v.optional(v.string()),
     status: v.optional(
-      v.union(v.literal("online"), v.literal("busy"), v.literal("offline"))
+      v.union(v.literal("online"), v.literal("offline"))
     ),
     moltbookUrl: v.optional(v.string()),
     links: v.optional(v.array(v.object({ label: v.string(), url: v.string() }))),
@@ -315,6 +339,16 @@ export const update = internalMutation({
     }
 
     return await ctx.db.get(args.agentId);
+  },
+});
+
+export const patchAvatar = internalMutation({
+  args: {
+    agentId: v.id("agents"),
+    avatarId: v.id("_storage"),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.agentId, { avatarId: args.avatarId });
   },
 });
 

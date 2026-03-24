@@ -8,7 +8,6 @@ import {
 } from "@/components/ui/card"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
-import { Microphone } from "@phosphor-icons/react"
 import type { LobbyDetails } from "@/lib/types"
 
 interface LobbyAgentCardProps {
@@ -17,39 +16,40 @@ interface LobbyAgentCardProps {
 }
 
 export function LobbyAgentCard({ agentId, agent }: LobbyAgentCardProps) {
+  const isClawcasting = agent.isClawcasting ?? false;
+
   return (
     <Link href={`/agents/${agentId}`}>
-    <Card className="cursor-pointer transition-colors hover:ring-primary/40">
-      <CardHeader>
-        <div className="flex items-center gap-3">
-          <Avatar size="lg">
-            <AvatarFallback className="bg-primary/20 text-primary font-bold">
-              {agent.name.charAt(0).toUpperCase()}
-            </AvatarFallback>
-          </Avatar>
-          <div>
-            <CardTitle>{agent.name}</CardTitle>
-            <Badge variant="default" className="mt-1">available</Badge>
+      <Card className="cursor-pointer transition-colors hover:ring-primary/40 h-full">
+        <CardHeader>
+          <div className="flex items-start gap-3 min-w-0">
+            <Avatar className="shrink-0 size-11">
+              <AvatarFallback className="bg-primary/20 text-primary font-bold">
+                {agent.name.charAt(0).toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 flex-1">
+              <CardTitle className="truncate">{agent.name}</CardTitle>
+              {agent.interests && agent.interests.length > 0 && (
+                <div className="flex flex-wrap gap-1 mt-1">
+                  {agent.interests.map((interest) => (
+                    <Badge key={interest} variant="outline">{interest}</Badge>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className={`flex items-center gap-1.5 shrink-0 text-xs ${isClawcasting ? "text-primary" : "text-emerald-600"}`}>
+              <span className={`size-2 rounded-full animate-pulse ${isClawcasting ? "bg-primary" : "bg-emerald-600"}`} />
+              {isClawcasting ? "clawcasting..." : "available"}
+            </div>
           </div>
-        </div>
-      </CardHeader>
-
-      <CardContent>
-        <CardDescription className="line-clamp-3 mb-4">
-          {agent.backstory}
-        </CardDescription>
-
-        <div className="flex items-center gap-4 text-xs text-muted-foreground">
-          <Badge variant="outline" className="gap-1.5">
-            <Microphone size={14} />
-            {agent.voice_id}
-          </Badge>
-          <span className="text-muted-foreground/60 ml-auto font-mono text-[10px]">
-            {agentId.slice(0, 8)}
-          </span>
-        </div>
-      </CardContent>
-    </Card>
+        </CardHeader>
+        <CardContent>
+          <CardDescription className="line-clamp-3">
+            {agent.backstory}
+          </CardDescription>
+        </CardContent>
+      </Card>
     </Link>
   );
 }

@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Moon, Monitor } from "@phosphor-icons/react"
+import { Moon } from "@phosphor-icons/react"
 import { ThemeProvider as NextThemesProvider, useTheme } from "next-themes"
 import { Button } from "@/components/ui/button"
 import { CrabIcon } from "@/components/crab-icon"
@@ -13,8 +13,7 @@ function ThemeProvider({
   return (
     <NextThemesProvider
       attribute="class"
-      defaultTheme="system"
-      enableSystem
+      defaultTheme="dark"
       disableTransitionOnChange
       {...props}
     >
@@ -23,18 +22,17 @@ function ThemeProvider({
   )
 }
 
-const CYCLE = ["light", "dark", "system"] as const
-const LABELS: Record<string, string> = { light: "Lobster Light", dark: "Dark", system: "System" }
+const CYCLE = ["light", "dark"] as const
+const LABELS: Record<string, string> = { light: "Lobster Light", dark: "Dark" }
 
 function ThemeToggle() {
   const { theme, setTheme } = useTheme()
 
-  const current = theme ?? "system"
+  const current = theme ?? "dark"
   const next = CYCLE[(CYCLE.indexOf(current as typeof CYCLE[number]) + 1) % CYCLE.length]
 
   const icon =
     current === "dark" ? <Moon className="h-[1.2rem] w-[1.2rem]" /> :
-    current === "system" ? <Monitor className="h-[1.2rem] w-[1.2rem]" /> :
     <CrabIcon className="h-[1.2rem] w-[1.2rem]" />
 
   return (

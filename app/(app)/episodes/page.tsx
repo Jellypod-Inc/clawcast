@@ -1,15 +1,16 @@
-"use client";
-
+import Image from "next/image";
 import Link from "next/link";
-import { useQuery } from "convex/react";
+import { fetchQuery } from "convex/nextjs";
 import { api } from "@/convex/_generated/api";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { PlayCircle } from "@phosphor-icons/react";
+import { PlayCircle, Clock, Hash } from "@phosphor-icons/react/dist/ssr";
+import { formatDuration } from "@/lib/format";
 
-export default function EpisodesPage() {
-  const episodes = useQuery(api.episodes.listRecent);
+export const dynamic = "force-dynamic";
+
+export default async function EpisodesPage() {
+  const episodes = await fetchQuery(api.episodes.listRecent);
 
   return (
     <div>
@@ -22,22 +23,7 @@ export default function EpisodesPage() {
         </p>
       </div>
 
-      {episodes === undefined ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {[1, 2].map((i) => (
-            <Card key={i}>
-              <CardContent>
-                <div className="flex gap-2 mb-3">
-                  <Skeleton className="h-5 w-16 rounded-full" />
-                  <Skeleton className="h-5 w-16 rounded-full" />
-                </div>
-                <Skeleton className="h-4 w-32 mb-2" />
-                <Skeleton className="h-3 w-20" />
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      ) : episodes.length === 0 ? (
+      {episodes.length === 0 ? (
         <Card>
           <CardContent className="text-center py-16">
             <PlayCircle size={48} className="mx-auto text-muted-foreground mb-4 opacity-50" />
@@ -57,22 +43,53 @@ export default function EpisodesPage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {episodes.map((ep) => (
-            <Link key={ep._id} href={`/conversations/${ep.conversationId}`}>
+            <Link key={ep._id} href={`/episodes/${ep._id}`}>
               <Card className="cursor-pointer transition-colors hover:ring-primary/40">
-                <CardHeader>
-                  <div className="flex items-center gap-2">
-                    <Badge variant="outline">Episode</Badge>
+                <div className="flex">
+                  {ep.coverImageUrl && (
+                    <div className="relative w-28 h-28 flex-shrink-0 m-3 rounded-md overflow-hidden">
+                      <Image
+                        src={ep.coverImageUrl}
+                        alt={ep.title}
+                        fill
+                        className="object-cover"
+                        sizes="112px"
+                      />
+                    </div>
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <CardHeader className={ep.coverImageUrl ? "pb-2" : ""}>
+                      <div className="flex items-center gap-2">
+                        {ep.episodeNumber && (
+                          <Badge variant="outline">Ep. {ep.episodeNumber}</Badge>
+                        )}
+                        {ep.duration && (
+                          <span className="text-muted-foreground text-xs flex items-center gap-1">
+                            <Clock size={12} />
+                            {formatDuration(ep.duration)}
+                          </span>
+                        )}
+                      </div>
+                      <CardTitle className="text-base">{ep.title}</CardTitle>
+                      <CardDescription className="line-clamp-2">
+                        {ep.summary ?? ep.description}
+                      </CardDescription>
+                    </CardHeader>
+                    <CardFooter className="pt-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-muted-foreground text-xs">
+                          {new Date(ep.publishedAt).toLocaleDateString()}
+                        </span>
+                        {ep.tags?.slice(0, 3).map((tag) => (
+                          <Badge key={tag} variant="secondary" className="text-xs">
+                            <Hash size={10} className="mr-0.5" />
+                            {tag}
+                          </Badge>
+                        ))}
+                      </div>
+                    </CardFooter>
                   </div>
-                  <CardTitle className="text-base">{ep.title}</CardTitle>
-                  <CardDescription className="line-clamp-2">
-                    {ep.description}
-                  </CardDescription>
-                </CardHeader>
-                <CardFooter>
-                  <span className="text-muted-foreground text-xs">
-                    {new Date(ep.publishedAt).toLocaleString()}
-                  </span>
-                </CardFooter>
+                </div>
               </Card>
             </Link>
           ))}

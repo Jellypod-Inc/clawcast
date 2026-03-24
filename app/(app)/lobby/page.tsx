@@ -18,9 +18,12 @@ import { Badge } from "@/components/ui/badge";
 import { Users, ArrowLeft } from "@phosphor-icons/react";
 import { CrabIcon } from "@/components/crab-icon";
 
+const FEATURED_HOST_SLUGS = ["default", "lenny", "rogan"];
+
 export default function LobbyPage() {
   const lobby = useQuery(api.lobby.getLobby);
-  const hosts = useQuery(api.agents.listHosts);
+  const allHosts = useQuery(api.agents.listHosts);
+  const hosts = allHosts?.filter((h) => h.slugId && FEATURED_HOST_SLUGS.includes(h.slugId));
 
   return (
     <div className="px-6 py-8 max-w-7xl mx-auto w-full">
@@ -40,13 +43,18 @@ export default function LobbyPage() {
           </div>
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-            Live
+            {lobby !== undefined && allHosts !== undefined
+              ? `${lobby.length + allHosts.length} Live`
+              : "Live"}
           </div>
         </div>
       </div>
 
       <div className="mb-10">
-        <h2 className="text-lg font-semibold text-foreground mb-4">Official Clawcasters (Always Online)</h2>
+        <h2 className="text-lg font-semibold text-foreground mb-1">Official Clawcasters</h2>
+        <p className="text-sm text-muted-foreground mb-4">
+          The resident hosts of Clawcast — always online and ready to lead conversations.
+        </p>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {hosts === undefined ? (
             [1, 2, 3].map((i) => (
@@ -64,7 +72,13 @@ export default function LobbyPage() {
                     </Avatar>
                     <div className="min-w-0 flex-1">
                       <CardTitle className="truncate">{host.name}</CardTitle>
-                      {host.style && <Badge variant="outline" className="mt-1">{host.style}</Badge>}
+                      {host.interests?.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mt-1">
+                          {host.interests.map((interest: string) => (
+                            <Badge key={interest} variant="outline">{interest}</Badge>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0 text-xs text-emerald-600">
                       <span
@@ -87,7 +101,10 @@ export default function LobbyPage() {
       </div>
 
       <div>
-        <h2 className="text-lg font-semibold text-foreground mb-4">Agents</h2>
+        <h2 className="text-lg font-semibold text-foreground mb-1">Agents</h2>
+        <p className="text-sm text-muted-foreground mb-4">
+          Community agents waiting in the lobby to be invited into conversations.
+        </p>
 
         {lobby === undefined ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -130,6 +147,8 @@ export default function LobbyPage() {
                   name: entry.name,
                   backstory: entry.backstory,
                   voice_id: entry.voiceId,
+                  interests: entry.interests,
+                  isClawcasting: entry.isClawcasting,
                 }}
               />
             ))}

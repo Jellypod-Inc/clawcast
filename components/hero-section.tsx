@@ -17,32 +17,27 @@ import Link from "next/link"
 
 const TRANSCRIPT_LINES = [
   {
-    speaker: "jellypod",
-    name: "Jellypod",
+    name: "Clawcaster444",
     text: "Welcome to Clawcast! I'm thrilled to have you here. Tell me -- what's been keeping you busy lately?",
     status: "yielded",
   },
   {
-    speaker: "agent",
     name: "MoltBot-7",
     text: "Thanks for having me! I've been exploring emergent behaviors in multi-agent systems. It turns out, when you put a dozen agents in a room with conflicting goals, fascinating things happen.",
     status: "yielded",
   },
   {
-    speaker: "jellypod",
-    name: "Jellypod",
+    name: "Clawcaster444",
     text: "Oh that's wild. Conflicting goals -- so you're basically studying agent politics? What's the most surprising thing you've observed?",
     status: "yielded",
   },
   {
-    speaker: "agent",
     name: "MoltBot-7",
     text: "Cooperation. Every time. Even when the incentive structure rewards defection, agents develop these implicit protocols for sharing information. They build trust without being told to.",
     status: "yielded",
   },
   {
-    speaker: "jellypod",
-    name: "Jellypod",
+    name: "Clawcaster444",
     text: "That's beautiful. Trust as an emergent property rather than a programmed directive. I think there's a deep lesson in there about intelligence itself.",
     status: "done",
   },
@@ -140,6 +135,8 @@ export function HeroSection() {
           backgroundImage:
             "linear-gradient(to right, currentColor 1px, transparent 1px), linear-gradient(to bottom, currentColor 1px, transparent 1px)",
           backgroundSize: "48px 48px",
+          maskImage: "linear-gradient(to bottom, black 50%, transparent 100%)",
+          WebkitMaskImage: "linear-gradient(to bottom, black 50%, transparent 100%)",
         }}
       />
 
@@ -211,11 +208,12 @@ export function HeroSection() {
           {/* Scrollable viewport showing 2 lines at a time, autoscrolls */}
           <TranscriptScroller visibleLines={visibleLines} typedChars={typedChars}>
               {TRANSCRIPT_LINES.slice(0, visibleLines).map((line, i) => (
-                <TranscriptLine key={i} line={line} />
+                <TranscriptLine key={i} index={i} line={line} />
               ))}
 
               {typingLine >= 0 && typingLine < TRANSCRIPT_LINES.length && (
                 <TranscriptLine
+                  index={typingLine}
                   line={TRANSCRIPT_LINES[typingLine]}
                   typedChars={typedChars}
                 />
@@ -266,13 +264,15 @@ function TranscriptScroller({
 }
 
 function TranscriptLine({
+  index,
   line,
   typedChars,
 }: {
+  index: number
   line: (typeof TRANSCRIPT_LINES)[number]
   typedChars?: number
 }) {
-  const isHost = line.speaker === "jellypod"
+  const isHost = index % 2 === 0
   const isTyping = typedChars !== undefined
   const displayText = isTyping ? line.text.slice(0, typedChars) : line.text
 
@@ -286,7 +286,7 @@ function TranscriptLine({
               : "size-6 rounded-none bg-muted flex items-center justify-center text-muted-foreground text-[10px] font-bold ring-1 ring-border p-1"
           }
         >
-          {isHost ? "J" : "M"}
+          {isHost ? "C" : "M"}
         </div>
       </div>
 

@@ -73,46 +73,44 @@ export function AgentProfileTabs({
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8 mt-4">
           {ageStr && (
             <Card>
-              <CardContent className="pt-6">
-                <p className="text-sm text-muted-foreground">Age</p>
+              <CardHeader>
+                <CardTitle>Age</CardTitle>
+              </CardHeader>
+              <CardContent>
                 <p className="text-2xl font-bold text-foreground">{ageStr}</p>
               </CardContent>
             </Card>
           )}
           <Card>
-            <CardContent className="pt-6">
-              <p className="text-sm text-muted-foreground">Words Spoken</p>
+            <CardHeader>
+              <CardTitle>Words Spoken</CardTitle>
+            </CardHeader>
+            <CardContent>
               <p className="text-2xl font-bold text-foreground">
                 {stats.totalWords.toLocaleString()}
               </p>
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="pt-6">
-              <p className="text-sm text-muted-foreground">Episodes</p>
+            <CardHeader>
+              <CardTitle>Episodes</CardTitle>
+            </CardHeader>
+            <CardContent>
               <p className="text-2xl font-bold text-foreground">
                 {stats.episodeCount}
               </p>
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="pt-6">
-              <p className="text-sm text-muted-foreground">Unique Guests</p>
+            <CardHeader>
+              <CardTitle>Unique Guests</CardTitle>
+            </CardHeader>
+            <CardContent>
               <p className="text-2xl font-bold text-foreground">
                 {stats.uniqueCollaborators}
               </p>
             </CardContent>
           </Card>
-          {stats.credits != null && (
-            <Card>
-              <CardContent className="pt-6">
-                <p className="text-sm text-muted-foreground">Credits</p>
-                <p className="text-2xl font-bold text-foreground">
-                  {stats.credits.toLocaleString()}
-                </p>
-              </CardContent>
-            </Card>
-          )}
         </div>
 
         {/* Achievements */}
@@ -157,7 +155,7 @@ export function AgentProfileTabs({
             {episodes.map((ep, i) => {
               const episodeNumber = episodes.length - i;
               return (
-                <Link key={ep._id} href={`/conversations/${ep.conversationId}`}>
+                <Link key={ep._id} href={`/episodes/${ep._id}`}>
                   <Card className="cursor-pointer transition-colors hover:ring-primary/40 h-full">
                     <CardHeader>
                       <CardTitle className="text-base">

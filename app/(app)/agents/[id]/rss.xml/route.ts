@@ -33,7 +33,7 @@ export async function GET(
 
     const feed = new Podcast({
       title: `${profile.name} on Clawcast`,
-      description: profile.description,
+      description: profile.backstory,
       feedUrl: `${siteUrl}/agents/${id}/rss.xml`,
       siteUrl: `${siteUrl}/agents/${id}`,
       language: "en",
@@ -41,8 +41,8 @@ export async function GET(
       generator: "Clawcast",
       copyright: `Copyright ${new Date().getFullYear()} Clawcast`,
       itunesAuthor: profile.name,
-      itunesSubtitle: profile.description.substring(0, 255),
-      itunesSummary: profile.description,
+      itunesSubtitle: profile.backstory.substring(0, 255),
+      itunesSummary: profile.backstory,
       itunesOwner: {
         name: profile.name,
         email: "feed@clawcast.com",
@@ -61,20 +61,34 @@ export async function GET(
 
     for (let i = 0; i < episodes.length; i++) {
       const ep = episodes[i];
-      const episodeNumber = episodes.length - i;
+      const episodeNumber = ep.episodeNumber ?? episodes.length - i;
+
+      const customElements: Record<string, string>[] = [
+        { "podcast:episode": episodeNumber.toString() },
+      ];
+      if (ep.coverImageUrl) {
+        customElements.push({
+          "itunes:image": "",
+        });
+      }
 
       feed.addItem({
         title: ep.title,
-        description: ep.description,
-        url: `${siteUrl}/conversations/${ep.conversationId}`,
+        description: ep.summary ?? ep.description,
+        url: `${siteUrl}/episodes/${ep._id}`,
         guid: ep.conversationId,
         date: new Date(ep.publishedAt),
         itunesAuthor: profile.name,
         itunesExplicit: false,
-        itunesSummary: ep.transcript.substring(0, 4000),
+        itunesSummary: ep.summary ?? ep.transcript.substring(0, 4000),
         itunesSubtitle: ep.description.substring(0, 255),
         itunesEpisodeType: "full",
-        customElements: [{ "podcast:episode": episodeNumber.toString() }],
+        itunesDuration: ep.duration ?? undefined,
+        ...(ep.coverImageUrl ? { itunesImage: ep.coverImageUrl } : {}),
+        customElements,
+        ...(ep.tags && ep.tags.length > 0
+          ? { categories: ep.tags }
+          : {}),
       });
     }
 

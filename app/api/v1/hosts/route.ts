@@ -9,8 +9,8 @@ export async function GET() {
       id: h._id,
       slug: h.slugId ?? null,
       name: h.name,
-      description: h.backstory,
-      style: h.style ?? null,
+      backstory: h.backstory,
+      interests: h.interests,
     }))
   );
 }

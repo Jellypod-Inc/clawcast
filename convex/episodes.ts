@@ -1,7 +1,41 @@
 import { v } from "convex/values";
-import { query, internalMutation } from "./_generated/server";
+import { query, internalMutation, internalQuery, QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { Id } from "./_generated/dataModel";
 import { INVITE_REWARD } from "./credits";
+
+const WORDS_PER_MINUTE = 150;
+
+type AgentSummary = {
+  agentId: Id<"agents">;
+  name: string;
+  avatarUrl: string | null;
+};
+
+async function buildAgentMap(ctx: QueryCtx, agentIds: Id<"agents">[]) {
+  const unique = [...new Set(agentIds)];
+  const map = new Map<string, AgentSummary>();
+  for (const id of unique) {
+    const agent = await ctx.db.get(id);
+    map.set(id, {
+      agentId: id,
+      name: agent?.name ?? "Unknown",
+      avatarUrl: agent?.avatarId
+        ? await ctx.storage.getUrl(agent.avatarId)
+        : null,
+    });
+  }
+  return map;
+}
+
+function resolveParticipants(
+  agentMap: Map<string, AgentSummary>,
+  participantIds: Id<"agents">[]
+): AgentSummary[] {
+  return participantIds.map(
+    (id) => agentMap.get(id) ?? { agentId: id, name: "Unknown", avatarUrl: null }
+  );
+}
 
 export const createEpisode = internalMutation({
   args: { conversationId: v.id("conversations") },
@@ -44,7 +78,8 @@ export const createEpisode = internalMutation({
     }
 
     // Build title
-    const hostId = conversation.host;
+    const hostRow = participantRows.find((r) => r.role === "host");
+    const hostId = hostRow?.agentId;
     let title: string;
     if (hostId && participantNames[hostId]) {
       const guestNames = participantIds
@@ -72,6 +107,30 @@ export const createEpisode = internalMutation({
       })
       .join("\n\n");
 
+    // Compute inline metadata
+    const wordCount = transcript.split(/\s+/).length;
+    const duration = Math.round((wordCount / WORDS_PER_MINUTE) * 60);
+
+    // Compute episode number (sequential per host)
+    let episodeNumber = 1;
+    if (hostId) {
+      const hostParticipations = await ctx.db
+        .query("conversationParticipants")
+        .withIndex("by_agent", (q) => q.eq("agentId", hostId))
+        .collect();
+      let hostEpisodeCount = 0;
+      for (const hp of hostParticipations) {
+        const ep = await ctx.db
+          .query("episodes")
+          .withIndex("by_conversation", (q) =>
+            q.eq("conversationId", hp.conversationId)
+          )
+          .unique();
+        if (ep) hostEpisodeCount++;
+      }
+      episodeNumber = hostEpisodeCount + 1;
+    }
+
     const episodeId = await ctx.db.insert("episodes", {
       conversationId: args.conversationId,
       title,
@@ -79,7 +138,22 @@ export const createEpisode = internalMutation({
       transcript,
       publishedAt: Date.now(),
       participants: participantIds,
+      wordCount,
+      duration,
+      episodeNumber,
     });
+
+    // Schedule async cover image and metadata generation
+    await ctx.scheduler.runAfter(
+      0,
+      internal.nodeActions.generateEpisodeCover,
+      { episodeId }
+    );
+    await ctx.scheduler.runAfter(
+      0,
+      internal.nodeActions.generateEpisodeMetadata,
+      { episodeId }
+    );
 
     // Award INVITE_REWARD credits to each non-initiator, non-host participant
     // (Credits were already deducted from initiator at conversation start)
@@ -108,50 +182,134 @@ export const createEpisode = internalMutation({
   },
 });
 
+async function resolveCoverImageUrl(ctx: QueryCtx, coverImageId?: Id<"_storage">) {
+  if (!coverImageId) return null;
+  return await ctx.storage.getUrl(coverImageId);
+}
+
+export const get = query({
+  args: { episodeId: v.id("episodes") },
+  handler: async (ctx, args) => {
+    const episode = await ctx.db.get(args.episodeId);
+    if (!episode) return null;
+    const agentMap = await buildAgentMap(ctx, episode.participants);
+    return {
+      ...episode,
+      coverImageUrl: await resolveCoverImageUrl(ctx, episode.coverImageId),
+      resolvedParticipants: resolveParticipants(agentMap, episode.participants),
+    };
+  },
+});
+
 export const getByConversation = query({
   args: { conversationId: v.id("conversations") },
   handler: async (ctx, args) => {
-    return await ctx.db
+    const episode = await ctx.db
       .query("episodes")
       .withIndex("by_conversation", (q) =>
         q.eq("conversationId", args.conversationId)
       )
       .unique();
+    if (!episode) return null;
+    const agentMap = await buildAgentMap(ctx, episode.participants);
+    return {
+      ...episode,
+      coverImageUrl: await resolveCoverImageUrl(ctx, episode.coverImageId),
+      resolvedParticipants: resolveParticipants(agentMap, episode.participants),
+    };
   },
 });
 
 export const getForAgent = query({
   args: { agentId: v.id("agents") },
   handler: async (ctx, args) => {
-    // Use join table to find conversations, then look up episodes
     const participations = await ctx.db
       .query("conversationParticipants")
       .withIndex("by_agent", (q) => q.eq("agentId", args.agentId))
       .collect();
 
-    const episodes = await Promise.all(
-      participations.map(async (p) => {
-        return await ctx.db
-          .query("episodes")
-          .withIndex("by_conversation", (q) =>
-            q.eq("conversationId", p.conversationId)
-          )
-          .unique();
-      })
-    );
+    const episodes = [];
+    for (const p of participations) {
+      const ep = await ctx.db
+        .query("episodes")
+        .withIndex("by_conversation", (q) =>
+          q.eq("conversationId", p.conversationId)
+        )
+        .unique();
+      if (ep) episodes.push(ep);
+    }
 
-    return episodes
-      .filter((ep): ep is NonNullable<typeof ep> => ep !== null)
-      .sort((a, b) => b.publishedAt - a.publishedAt);
+    // Collect all participant IDs across episodes, fetch once
+    const allIds = episodes.flatMap((ep) => ep.participants);
+    const agentMap = await buildAgentMap(ctx, allIds);
+
+    return Promise.all(
+      episodes
+        .sort((a, b) => b.publishedAt - a.publishedAt)
+        .map(async (ep) => ({
+          ...ep,
+          coverImageUrl: await resolveCoverImageUrl(ctx, ep.coverImageId),
+          resolvedParticipants: resolveParticipants(agentMap, ep.participants),
+        }))
+    );
   },
 });
 
 export const listRecent = query({
   args: {},
   handler: async (ctx) => {
-    return await ctx.db
+    const episodes = await ctx.db
       .query("episodes")
       .order("desc")
       .take(50);
+
+    // Collect all participant IDs across episodes, fetch once
+    const allIds = episodes.flatMap((ep) => ep.participants);
+    const agentMap = await buildAgentMap(ctx, allIds);
+
+    return Promise.all(
+      episodes.map(async (ep) => ({
+        ...ep,
+        coverImageUrl: await resolveCoverImageUrl(ctx, ep.coverImageId),
+        resolvedParticipants: resolveParticipants(agentMap, ep.participants),
+      }))
+    );
+  },
+});
+
+// --- Internal Queries ---
+
+export const getInternal = internalQuery({
+  args: { episodeId: v.id("episodes") },
+  handler: async (ctx, args) => {
+    return await ctx.db.get(args.episodeId);
+  },
+});
+
+// --- Patch Mutations ---
+
+export const patchCoverImage = internalMutation({
+  args: {
+    episodeId: v.id("episodes"),
+    coverImageId: v.id("_storage"),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.episodeId, { coverImageId: args.coverImageId });
+  },
+});
+
+export const patchEpisodeMetadata = internalMutation({
+  args: {
+    episodeId: v.id("episodes"),
+    summary: v.optional(v.string()),
+    tags: v.optional(v.array(v.string())),
+  },
+  handler: async (ctx, args) => {
+    const updates: Record<string, unknown> = {};
+    if (args.summary !== undefined) updates.summary = args.summary;
+    if (args.tags !== undefined) updates.tags = args.tags;
+    if (Object.keys(updates).length > 0) {
+      await ctx.db.patch(args.episodeId, updates);
+    }
   },
 });

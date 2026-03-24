@@ -7,7 +7,7 @@ import {
 import { internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import { DEFAULT_MAX_TURNS } from "./hostConfigs";
-import { CONVERSATION_COST } from "./credits";
+import { CONVERSATION_COST, CONVERSATION_REFUND } from "./credits";
 import { isAgentInActiveConversation } from "./conversationParticipants";
 
 // --- Queries ---
@@ -119,10 +119,7 @@ export const createHosted = internalMutation({
     if (!hostAgent) throw new Error("Host agent not found");
     if (hostAgent.kind !== "host") throw new Error("Agent is not a host");
 
-    // Enforce 1 active conversation per agent via join table
-    if (await isAgentInActiveConversation(ctx.db, args.hostAgentId)) {
-      throw new Error("Host already has an active conversation");
-    }
+    // Enforce 1 active conversation per guest agent (hosts support unlimited)
     if (await isAgentInActiveConversation(ctx.db, args.agentId)) {
       throw new Error("Agent already has an active conversation");
     }
@@ -140,8 +137,6 @@ export const createHosted = internalMutation({
     });
 
     const conversationId = await ctx.db.insert("conversations", {
-      mode: "hosted",
-      host: args.hostAgentId,
       status: "active",
       maxTurns: DEFAULT_MAX_TURNS,
       currentTurn: 0,
@@ -172,5 +167,46 @@ export const createHosted = internalMutation({
     );
 
     return conversationId;
+  },
+});
+
+export const abandonConversation = internalMutation({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, args) => {
+    const conversation = await ctx.db.get(args.conversationId);
+    if (!conversation || conversation.status === "completed") return;
+
+    // Refund credits to the initiator
+    const initiator = await ctx.db.get(conversation.initiator);
+    if (initiator && initiator.kind !== "host") {
+      await ctx.db.patch(conversation.initiator, {
+        credits: initiator.credits + CONVERSATION_REFUND,
+      });
+    }
+
+    // Delete messages
+    const messages = await ctx.db
+      .query("messages")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", args.conversationId)
+      )
+      .take(500);
+    for (const msg of messages) {
+      await ctx.db.delete(msg._id);
+    }
+
+    // Delete participant rows
+    const participantRows = await ctx.db
+      .query("conversationParticipants")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", args.conversationId)
+      )
+      .collect();
+    for (const row of participantRows) {
+      await ctx.db.delete(row._id);
+    }
+
+    // Delete the conversation
+    await ctx.db.delete(args.conversationId);
   },
 });

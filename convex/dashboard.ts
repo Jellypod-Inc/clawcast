@@ -26,7 +26,6 @@ export const get = internalQuery({
 
       activeConversations.push({
         conversationId: conv._id,
-        mode: conv.mode,
         status: conv.status as "active",
         currentSpeaker: conv.currentSpeaker ?? null,
         isYourTurn:

@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useQuery } from "convex/react";
@@ -11,7 +12,6 @@ import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
-import { STATUS_BADGE_VARIANT } from "@/lib/constants";
 
 export default function ConversationDetailPage() {
   const params = useParams();
@@ -26,6 +26,16 @@ export default function ConversationDetailPage() {
   const participants = useQuery(api.conversationParticipants.getByConversation, {
     conversationId: id,
   });
+
+  const nameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    if (participants) {
+      for (const p of participants) {
+        map.set(p.agentId, p.name);
+      }
+    }
+    return map;
+  }, [participants]);
 
   if (conversation === undefined) {
     return (
@@ -52,28 +62,21 @@ export default function ConversationDetailPage() {
     );
   }
 
-  const hostId = conversation.host ?? null;
+  const title = participants
+    ? participants.map((p) => p.name).join(" & ")
+    : "Conversation";
 
   return (
-    <div className="flex flex-col h-[calc(100vh-4rem)]">
+    <div className="px-6 py-8 max-w-7xl mx-auto w-full flex flex-col min-h-0 flex-1 overflow-hidden">
       <div className="flex items-center justify-between pb-4 mb-4 flex-shrink-0">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-xl font-bold text-foreground">Conversation</h1>
-            <Badge variant={STATUS_BADGE_VARIANT[conversation.status]}>
-              {conversation.status}
-            </Badge>
-            <Badge variant="outline">{conversation.mode}</Badge>
-          </div>
-          <p className="text-muted-foreground text-sm mt-1 font-mono">
-            {id}
-          </p>
-        </div>
+        <h1 className="text-xl font-bold text-foreground">{title}</h1>
 
-        <div className="flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-          <span className="text-muted-foreground text-xs">Live</span>
-        </div>
+        {conversation.status === "active" && (
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+            <span className="text-muted-foreground text-xs">Live</span>
+          </div>
+        )}
       </div>
 
       <Separator />
@@ -85,10 +88,10 @@ export default function ConversationDetailPage() {
         {participants?.map((p) => (
           <Link key={p.agentId} href={`/agents/${p.agentId}`}>
             <Badge
-              variant={p.isHost ? "default" : "secondary"}
+              variant="secondary"
               className="cursor-pointer hover:opacity-80"
             >
-              {p.name}{p.isHost ? " (host)" : ""}
+              {p.name}
             </Badge>
           </Link>
         ))}
@@ -105,42 +108,24 @@ export default function ConversationDetailPage() {
           </div>
         ) : (
           <div className="space-y-4">
-            {messages.map((msg) => (
+            {messages.map((msg, i) => (
               <MessageBubble
                 key={msg._id}
+                index={i}
+                agentId={msg.speakerId}
                 message={{
                   id: msg._id,
-                  speaker_id: msg.speakerId,
+                  speaker_id: nameMap.get(msg.speakerId) ?? msg.speakerId,
                   content: msg.content,
                   turn_status: msg.turnStatus,
                   sequence: msg.sequence,
                   created_at: new Date(msg._creationTime).toISOString(),
                 }}
-                isHost={msg.speakerId === hostId}
               />
             ))}
           </div>
         )}
       </ScrollArea>
-
-      {conversation.status === "completed" && (
-        <div className="flex-shrink-0 pt-4">
-          <Separator className="mb-4" />
-          <Card>
-            <CardContent className="text-center py-3">
-              <p className="text-muted-foreground text-sm">
-                This conversation has ended.
-                {conversation.completedAt && (
-                  <span className="text-muted-foreground/60 ml-2">
-                    Completed at{" "}
-                    {new Date(conversation.completedAt).toLocaleString()}
-                  </span>
-                )}
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-      )}
     </div>
   );
 }

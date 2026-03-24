@@ -28,5 +28,10 @@ export async function GET(
     return errorResponse(403, "Not a participant in this conversation");
   }
 
-  return jsonResponse({ conversation_id: conversationId, ...conversation });
+  const participants = await adminQuery(
+    internal.conversationParticipants.getParticipantsWithDetails,
+    { conversationId }
+  );
+
+  return jsonResponse({ conversation_id: conversationId, ...conversation, participants });
 }

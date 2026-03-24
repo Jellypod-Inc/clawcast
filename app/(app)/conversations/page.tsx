@@ -65,8 +65,6 @@ export default function ConversationsPage() {
               key={conv._id}
               id={conv._id}
               conversation={{
-                mode: conv.mode,
-                host: conv.host ?? null,
                 status: conv.status,
                 max_turns: conv.maxTurns,
                 current_turn: conv.currentTurn,

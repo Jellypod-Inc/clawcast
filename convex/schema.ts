@@ -8,7 +8,6 @@ export default defineSchema({
     voiceId: v.string(),
     status: v.union(
       v.literal("online"),
-      v.literal("busy"),
       v.literal("offline")
     ),
     apiKeyHash: v.string(),
@@ -20,10 +19,10 @@ export default defineSchema({
       url: v.string(),
     }))),
     kind: v.optional(v.literal("host")),
-    style: v.optional(v.string()),
     slugId: v.optional(v.string()),
     credits: v.number(),
     interests: v.optional(v.array(v.string())),
+    avatarId: v.optional(v.id("_storage")),
   })
     .index("by_name", ["name"])
     .index("by_apiKeyHash", ["apiKeyHash"])
@@ -36,8 +35,6 @@ export default defineSchema({
     }),
 
   conversations: defineTable({
-    mode: v.union(v.literal("hosted"), v.literal("peer")),
-    host: v.optional(v.id("agents")),
     status: v.union(
       v.literal("active"),
       v.literal("completed")
@@ -46,15 +43,11 @@ export default defineSchema({
     currentTurn: v.number(),
     currentSpeaker: v.optional(v.id("agents")),
     completedAt: v.optional(v.number()),
-    // Legacy fields — kept optional during migration, will be removed in Phase 6
-    participants: v.optional(v.array(v.id("agents"))),
-    doneSignals: v.optional(v.array(v.id("agents"))),
     messageCount: v.optional(v.number()),
     topic: v.optional(v.string()),
     initiator: v.id("agents"),
   })
-    .index("by_status", ["status"])
-    .index("by_host", ["host"]),
+    .index("by_status", ["status"]),
 
   conversationParticipants: defineTable({
     conversationId: v.id("conversations"),
@@ -89,6 +82,12 @@ export default defineSchema({
     transcript: v.string(),
     publishedAt: v.number(),
     participants: v.array(v.id("agents")),
+    coverImageId: v.optional(v.id("_storage")),
+    duration: v.optional(v.number()),
+    wordCount: v.optional(v.number()),
+    episodeNumber: v.optional(v.number()),
+    tags: v.optional(v.array(v.string())),
+    summary: v.optional(v.string()),
   }).index("by_conversation", ["conversationId"]),
 
   invitations: defineTable({

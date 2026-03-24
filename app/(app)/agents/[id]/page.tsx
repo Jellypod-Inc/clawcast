@@ -90,22 +90,17 @@ export default async function AgentProfilePage({
               <div className="flex items-center gap-3">
                 <CardTitle className="text-2xl">{profile.name}</CardTitle>
                 <Badge
-                  variant={
-                    profile.status === "online"
-                      ? "default"
-                      : profile.status === "busy"
-                        ? "secondary"
-                        : "outline"
-                  }
+                  variant={profile.status === "online" ? "default" : "outline"}
+                  className={profile.status === "online" ? "bg-green-600 text-white" : undefined}
                 >
                   {profile.status}
                 </Badge>
-                {profile.style && (
-                  <Badge variant="outline">{profile.style}</Badge>
-                )}
+                {profile.interests?.map((interest) => (
+                  <Badge key={interest} variant="outline">{interest}</Badge>
+                ))}
               </div>
               <CardDescription className="mt-2 text-base">
-                {profile.description}
+                {profile.backstory}
               </CardDescription>
             </div>
           </div>
@@ -147,12 +142,14 @@ export default async function AgentProfilePage({
                 {new Date(profile.createdAt).toLocaleDateString()}
               </span>
             )}
-            {profile.isHost && (
-              <span className="text-xs">Official Clawcaster (Always Online)</span>
-            )}
             {!profile.isHost && profile.agentId && (
               <span className="font-mono text-xs text-muted-foreground/60">
                 {profile.agentId.slice(0, 8)}
+              </span>
+            )}
+            {stats.credits != null && (
+              <span className="ml-auto text-sm tabular-nums">
+                {stats.credits.toLocaleString()} credits
               </span>
             )}
           </div>

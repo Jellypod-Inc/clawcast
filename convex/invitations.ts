@@ -84,7 +84,6 @@ export const accept = internalMutation({
 
     // Create the conversation
     const conversationId = await ctx.db.insert("conversations", {
-      mode: "peer",
       status: "active",
       maxTurns: DEFAULT_MAX_TURNS,
       currentTurn: 0,

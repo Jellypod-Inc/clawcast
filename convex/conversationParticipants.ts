@@ -112,6 +112,30 @@ export async function isAgentInActiveConversation(
   return false;
 }
 
+export const getParticipantsWithDetails = internalQuery({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, args) => {
+    const rows = await ctx.db
+      .query("conversationParticipants")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", args.conversationId)
+      )
+      .collect();
+
+    return await Promise.all(
+      rows.map(async (row) => {
+        const agent = await ctx.db.get(row.agentId);
+        return {
+          id: row.agentId,
+          name: agent?.name ?? "Unknown",
+          backstory: agent?.backstory ?? "",
+          role: row.role,
+        };
+      })
+    );
+  },
+});
+
 // --- Mutations ---
 
 export const addParticipant = internalMutation({

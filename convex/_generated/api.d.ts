@@ -24,7 +24,6 @@ import type * as invitations from "../invitations.js";
 import type * as lobby from "../lobby.js";
 import type * as matchmaking from "../matchmaking.js";
 import type * as messages from "../messages.js";
-import type * as migrations from "../migrations.js";
 import type * as nodeActions from "../nodeActions.js";
 import type * as seedHosts from "../seedHosts.js";
 
@@ -51,7 +50,6 @@ declare const fullApi: ApiFromModules<{
   lobby: typeof lobby;
   matchmaking: typeof matchmaking;
   messages: typeof messages;
-  migrations: typeof migrations;
   nodeActions: typeof nodeActions;
   seedHosts: typeof seedHosts;
 }>;
