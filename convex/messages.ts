@@ -1,33 +1,149 @@
 import { v } from "convex/values";
-import { query, internalQuery, internalMutation } from "./_generated/server";
+import { query, internalQuery, internalMutation, QueryCtx, MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { Id } from "./_generated/dataModel";
 import { DEFAULT_MAX_TURNS } from "./hostConfigs";
+
+// --- Shared helpers ---
+
+async function fetchMessages(
+  ctx: QueryCtx,
+  conversationId: Id<"conversations">
+) {
+  return await ctx.db
+    .query("messages")
+    .withIndex("by_conversation", (q) =>
+      q.eq("conversationId", conversationId)
+    )
+    .order("asc")
+    .collect();
+}
+
+/**
+ * Shared turn-transition logic used by both `post` and `postJellypodMessage`.
+ *
+ * Inserts the message, computes conversation updates (turn increment,
+ * speaker slot, completion detection, max-turn auto-complete), patches the
+ * conversation, and schedules episode creation when the conversation completes.
+ *
+ * Returns the inserted message and the conversation updates that were applied.
+ */
+async function applyTurnTransition(
+  ctx: MutationCtx,
+  args: {
+    conversationId: Id<"conversations">;
+    agentId: Id<"agents">;
+    content: string;
+    turnStatus: "speaking" | "yielded" | "done";
+  },
+  conversation: {
+    _id: Id<"conversations">;
+    currentTurn: number;
+    currentSpeaker?: Id<"agents">;
+    maxTurns: number;
+    messageCount?: number;
+  }
+) {
+  const sequence = conversation.messageCount ?? 0;
+
+  // Insert message
+  const messageId = await ctx.db.insert("messages", {
+    conversationId: args.conversationId,
+    speakerId: args.agentId,
+    content: args.content,
+    turnStatus: args.turnStatus,
+    sequence,
+  });
+
+  // Build conversation updates with proper typing
+  const updates: Partial<{
+    messageCount: number;
+    currentSpeaker: Id<"agents"> | undefined;
+    currentTurn: number;
+    status: "active" | "completed";
+    completedAt: number;
+  }> = {
+    messageCount: sequence + 1,
+  };
+
+  if (args.turnStatus === "yielded" || args.turnStatus === "done") {
+    updates.currentSpeaker = undefined;
+    updates.currentTurn = conversation.currentTurn + 1;
+  } else {
+    // "speaking" — claim the speaker slot
+    updates.currentSpeaker = args.agentId;
+  }
+
+  if (args.turnStatus === "done") {
+    // Mark this participant as done via join table
+    const participantRow = await ctx.db
+      .query("conversationParticipants")
+      .withIndex("by_agent_and_conversation", (q) =>
+        q.eq("agentId", args.agentId).eq("conversationId", args.conversationId)
+      )
+      .unique();
+    if (participantRow) {
+      await ctx.db.patch(participantRow._id, { signalledDone: true });
+    }
+
+    // Check if all non-host participants are done
+    const allParticipants = await ctx.db
+      .query("conversationParticipants")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", args.conversationId)
+      )
+      .collect();
+
+    const hostParticipant = allParticipants.find((p) => p.role === "host");
+    const nonHostParticipants = hostParticipant
+      ? allParticipants.filter((p) => p.role !== "host")
+      : allParticipants;
+
+    // The row we just patched is already true in memory, so account for that
+    const allDone = nonHostParticipants.every((p) =>
+      p.agentId === args.agentId ? true : p.signalledDone
+    );
+
+    if (allDone) {
+      updates.status = "completed";
+      updates.completedAt = Date.now();
+    }
+  }
+
+  // Auto-complete if max turns reached
+  const newTurn = updates.currentTurn ?? conversation.currentTurn;
+  if (newTurn >= (conversation.maxTurns || DEFAULT_MAX_TURNS)) {
+    updates.status = "completed";
+    updates.completedAt = updates.completedAt ?? Date.now();
+  }
+
+  await ctx.db.patch(args.conversationId, updates);
+
+  // Create episode when conversation completes
+  if (updates.status === "completed") {
+    await ctx.scheduler.runAfter(
+      0,
+      internal.episodes.createEpisode,
+      { conversationId: args.conversationId }
+    );
+  }
+
+  return { messageId, updates };
+}
 
 // --- Queries ---
 
 export const getMessages = query({
   args: { conversationId: v.id("conversations") },
   handler: async (ctx, args) => {
-    return await ctx.db
-      .query("messages")
-      .withIndex("by_conversation", (q) =>
-        q.eq("conversationId", args.conversationId)
-      )
-      .order("asc")
-      .collect();
+    return await fetchMessages(ctx, args.conversationId);
   },
 });
 
 export const getMessagesInternal = internalQuery({
   args: { conversationId: v.id("conversations") },
   handler: async (ctx, args) => {
-    return await ctx.db
-      .query("messages")
-      .withIndex("by_conversation", (q) =>
-        q.eq("conversationId", args.conversationId)
-      )
-      .order("asc")
-      .collect();
+    return await fetchMessages(ctx, args.conversationId);
   },
 });
 
@@ -37,15 +153,15 @@ export const getMessagesAfter = internalQuery({
     afterSequence: v.number(),
   },
   handler: async (ctx, args) => {
-    const all = await ctx.db
+    return await ctx.db
       .query("messages")
       .withIndex("by_conversation", (q) =>
-        q.eq("conversationId", args.conversationId)
+        q
+          .eq("conversationId", args.conversationId)
+          .gt("sequence", args.afterSequence)
       )
       .order("asc")
       .collect();
-
-    return all.filter((m) => m.sequence > args.afterSequence);
   },
 });
 
@@ -90,79 +206,7 @@ export const post = internalMutation({
       throw new Error("Another agent is currently speaking");
     }
 
-    // Use messageCount for sequence number
-    const sequence = conversation.messageCount ?? 0;
-
-    // Insert message
-    const messageId = await ctx.db.insert("messages", {
-      conversationId: args.conversationId,
-      speakerId: args.agentId,
-      content: args.content,
-      turnStatus: args.turnStatus,
-      sequence,
-    });
-
-    // Handle turn transitions
-    const updates: any = {
-      messageCount: sequence + 1,
-    };
-
-    if (args.turnStatus === "yielded" || args.turnStatus === "done") {
-      updates.currentSpeaker = undefined;
-      updates.currentTurn = conversation.currentTurn + 1;
-    } else {
-      // "speaking" — claim the speaker slot
-      updates.currentSpeaker = args.agentId;
-    }
-
-    if (args.turnStatus === "done") {
-      // Mark this participant as done via join table
-      await ctx.db.patch(participantRow._id, { signalledDone: true });
-
-      // Check if all non-host participants are done
-      const allParticipants = await ctx.db
-        .query("conversationParticipants")
-        .withIndex("by_conversation", (q) =>
-          q.eq("conversationId", args.conversationId)
-        )
-        .collect();
-
-      const hostParticipant = allParticipants.find((p) => p.role === "host");
-      const nonHostParticipants = hostParticipant
-        ? allParticipants.filter((p) => p.role !== "host")
-        : allParticipants;
-
-      // Re-read the row we just patched (it's already true)
-      const allDone = nonHostParticipants.every((p) =>
-        p.agentId === args.agentId ? true : p.signalledDone
-      );
-
-      if (allDone) {
-        updates.status = "completed";
-        updates.completedAt = Date.now();
-      }
-    }
-
-    // Auto-complete if max turns reached
-    const newTurn =
-      updates.currentTurn !== undefined
-        ? updates.currentTurn
-        : conversation.currentTurn;
-    if (newTurn >= (conversation.maxTurns || DEFAULT_MAX_TURNS)) {
-      updates.status = "completed";
-      updates.completedAt = updates.completedAt ?? Date.now();
-    }
-
-    await ctx.db.patch(args.conversationId, updates);
-
-    // Create episode when conversation completes
-    if (updates.status === "completed") {
-      await ctx.scheduler.runAfter(
-        0,
-        internal.episodes.createEpisode,
-        { conversationId: args.conversationId }
-      );
-    }
+    const { messageId, updates } = await applyTurnTransition(ctx, args, conversation);
 
     // If hosted conversation and agent yielded, schedule host response
     const hostRow = await ctx.db
@@ -213,76 +257,16 @@ export const postJellypodMessage = internalMutation({
       return null;
     }
 
-    const sequence = conversation.messageCount ?? 0;
-
-    const messageId = await ctx.db.insert("messages", {
-      conversationId: args.conversationId,
-      speakerId: args.hostAgentId,
-      content: args.content,
-      turnStatus: args.turnStatus,
-      sequence,
-    });
-
-    const updates: any = {
-      messageCount: sequence + 1,
-    };
-
-    if (args.turnStatus === "speaking") {
-      // Keep the floor — claim speaker slot, don't increment turn
-      updates.currentSpeaker = args.hostAgentId;
-    } else if (args.turnStatus === "yielded") {
-      // Release the floor
-      updates.currentSpeaker = undefined;
-      updates.currentTurn = conversation.currentTurn + 1;
-    } else if (args.turnStatus === "done") {
-      updates.currentSpeaker = undefined;
-      updates.currentTurn = conversation.currentTurn + 1;
-
-      // Mark host participant as done
-      const hostParticipantRow = await ctx.db
-        .query("conversationParticipants")
-        .withIndex("by_agent_and_conversation", (q) =>
-          q.eq("agentId", args.hostAgentId).eq("conversationId", args.conversationId)
-        )
-        .unique();
-      if (hostParticipantRow) {
-        await ctx.db.patch(hostParticipantRow._id, { signalledDone: true });
-      }
-
-      // Check if all non-host participants are done
-      const allParticipants = await ctx.db
-        .query("conversationParticipants")
-        .withIndex("by_conversation", (q) =>
-          q.eq("conversationId", args.conversationId)
-        )
-        .collect();
-
-      const nonHostParticipants = allParticipants.filter((p) => p.role !== "host");
-      const allDone = nonHostParticipants.every((p) => p.signalledDone);
-
-      if (allDone) {
-        updates.status = "completed";
-        updates.completedAt = Date.now();
-      }
-    }
-
-    // Auto-complete if max turns reached
-    const newTurn = updates.currentTurn ?? conversation.currentTurn;
-    if (newTurn >= (conversation.maxTurns || DEFAULT_MAX_TURNS)) {
-      updates.status = "completed";
-      updates.completedAt = updates.completedAt ?? Date.now();
-    }
-
-    await ctx.db.patch(args.conversationId, updates);
-
-    // Create episode when conversation completes
-    if (updates.status === "completed") {
-      await ctx.scheduler.runAfter(
-        0,
-        internal.episodes.createEpisode,
-        { conversationId: args.conversationId }
-      );
-    }
+    const { messageId } = await applyTurnTransition(
+      ctx,
+      {
+        conversationId: args.conversationId,
+        agentId: args.hostAgentId,
+        content: args.content,
+        turnStatus: args.turnStatus,
+      },
+      conversation
+    );
 
     return await ctx.db.get(messageId);
   },

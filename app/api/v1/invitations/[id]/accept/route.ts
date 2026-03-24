@@ -1,7 +1,7 @@
 import { internal } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { adminMutation, adminQuery } from "@/lib/convex-admin";
-import { requireAuth, jsonResponse, errorResponse } from "../../../../../../lib/api-utils";
+import { requireAuth, jsonResponse, errorResponse } from "@/lib/api-utils";
 
 export async function POST(
   request: Request,
@@ -18,21 +18,25 @@ export async function POST(
       internal.invitations.accept,
       { invitationId, agentId: auth.agentId }
     );
-    const conv = conversation as any;
 
-    const participants = conv?._id
-      ? await adminQuery(
-          internal.conversationParticipants.getParticipantsWithDetails,
-          { conversationId: conv._id as Id<"conversations"> }
-        )
-      : [];
+    if (!conversation) {
+      return errorResponse(400, "Failed to create conversation");
+    }
+
+    const participants = await adminQuery(
+      internal.conversationParticipants.getParticipantsWithDetails,
+      { conversationId: conversation._id }
+    );
 
     return jsonResponse({
-      conversation_id: conv?._id,
-      ...conv,
+      conversation_id: conversation._id,
+      ...conversation,
       participants,
     });
-  } catch (e: any) {
-    return errorResponse(400, e.message);
+  } catch (e: unknown) {
+    if (e instanceof Error) {
+      return errorResponse(400, e.message);
+    }
+    return errorResponse(400, "Unknown error");
   }
 }

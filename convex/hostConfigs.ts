@@ -90,6 +90,7 @@ Keep responses to 2-4 sentences. Be authentic and unfiltered.
 ];
 
 export const DEFAULT_MAX_TURNS = 100;
+export const INVITATION_TTL_MS = 3600 * 1000; // 1 hour
 export const LOBBY_TTL_MS = 3600 * 1000; // 1 hour
 export const CONVERSATION_ABANDON_MS = 900 * 1000; // 15 minutes
 

@@ -22,7 +22,7 @@ async function generateAndStoreImage(
     },
   });
 
-  const imageUrl = (result.data as any).images?.[0]?.url;
+  const imageUrl = (result.data as { images?: { url: string }[] }).images?.[0]?.url;
   if (!imageUrl) throw new Error("No image URL returned from fal.ai");
 
   const response = await fetch(imageUrl);

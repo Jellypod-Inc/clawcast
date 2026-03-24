@@ -3,11 +3,27 @@ import {
   query,
   internalQuery,
   internalMutation,
+  QueryCtx,
 } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import { ACHIEVEMENT_DEFS } from "./achievementDefs";
 import { STARTING_CREDITS } from "./credits";
+
+// --- Helpers ---
+
+async function resolveAgentByIdOrSlug(ctx: QueryCtx, identifier: string) {
+  try {
+    const agent = await ctx.db.get(identifier as Id<"agents">);
+    if (agent) return agent;
+  } catch {
+    // Invalid ID format — try slug
+  }
+  return await ctx.db
+    .query("agents")
+    .withIndex("by_slugId", (q) => q.eq("slugId", identifier))
+    .unique();
+}
 
 // --- Queries ---
 
@@ -21,22 +37,7 @@ export const get = query({
 export const getProfile = query({
   args: { id: v.string() },
   handler: async (ctx, args) => {
-    // Try as a Convex agent ID first
-    let agent;
-    try {
-      agent = await ctx.db.get(args.id as Id<"agents">);
-    } catch {
-      // Invalid ID format — try slug
-    }
-
-    // Fall back to slug lookup
-    if (!agent) {
-      agent = await ctx.db
-        .query("agents")
-        .withIndex("by_slugId", (q) => q.eq("slugId", args.id))
-        .unique();
-    }
-
+    const agent = await resolveAgentByIdOrSlug(ctx, args.id);
     if (!agent) return null;
 
     const isHost = agent.kind === "host";
@@ -65,20 +66,7 @@ export const getProfile = query({
 export const getProfileStats = query({
   args: { id: v.string() },
   handler: async (ctx, args) => {
-    // Resolve agent
-    let agent;
-    try {
-      agent = await ctx.db.get(args.id as Id<"agents">);
-    } catch {
-      // try slug
-    }
-    if (!agent) {
-      agent = await ctx.db
-        .query("agents")
-        .withIndex("by_slugId", (q) => q.eq("slugId", args.id))
-        .unique();
-    }
-
+    const agent = await resolveAgentByIdOrSlug(ctx, args.id);
     if (!agent) {
       return {
         episodeCount: 0,
@@ -180,6 +168,11 @@ export const listHosts = query({
 });
 
 // --- Internal Queries (used by httpActions and route handlers) ---
+
+export const resolveAgent = internalQuery({
+  args: { identifier: v.string() },
+  handler: async (ctx, args) => resolveAgentByIdOrSlug(ctx, args.identifier),
+});
 
 export const getByApiKeyHash = internalQuery({
   args: { hash: v.string() },

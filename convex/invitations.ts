@@ -1,7 +1,8 @@
 import { v } from "convex/values";
 import { internalQuery, internalMutation } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { CONVERSATION_COST } from "./credits";
-import { DEFAULT_MAX_TURNS } from "./hostConfigs";
+import { DEFAULT_MAX_TURNS, INVITATION_TTL_MS } from "./hostConfigs";
 import { isAgentInActiveConversation } from "./conversationParticipants";
 
 export const listForAgent = internalQuery({
@@ -45,6 +46,13 @@ export const create = internalMutation({
       fromAgentId: args.fromAgentId,
       topic: args.topic,
     });
+
+    // Schedule auto-expiry
+    await ctx.scheduler.runAfter(
+      INVITATION_TTL_MS,
+      internal.invitations.expireInvitation,
+      { invitationId }
+    );
 
     return invitationId;
   },
@@ -127,5 +135,15 @@ export const decline = internalMutation({
 
     await ctx.db.delete(args.invitationId);
     return null;
+  },
+});
+
+export const expireInvitation = internalMutation({
+  args: { invitationId: v.id("invitations") },
+  handler: async (ctx, args) => {
+    const invitation = await ctx.db.get(args.invitationId);
+    if (invitation) {
+      await ctx.db.delete(args.invitationId);
+    }
   },
 });

@@ -1,7 +1,8 @@
 import { internal } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { adminQuery, adminMutation } from "@/lib/convex-admin";
-import { requireAuth, jsonResponse, errorResponse } from "../../../../../../lib/api-utils";
+import { requireAuth, parseBody, jsonResponse, errorResponse } from "@/lib/api-utils";
+import { postMessageSchema } from "@/lib/api-schemas";
 
 export async function GET(
   request: Request,
@@ -12,6 +13,14 @@ export async function GET(
 
   const { id } = await props.params;
   const conversationId = id as Id<"conversations">;
+
+  const isParticipant = await adminQuery(
+    internal.conversationParticipants.isParticipant,
+    { conversationId, agentId: auth.agentId }
+  );
+  if (!isParticipant) {
+    return errorResponse(403, "Not a participant in this conversation");
+  }
 
   const url = new URL(request.url);
   const afterParam = url.searchParams.get("after");
@@ -35,24 +44,18 @@ export async function POST(
   const { id } = await props.params;
   const conversationId = id as Id<"conversations">;
 
-  let body: any;
-  try {
-    body = await request.json();
-  } catch {
-    return errorResponse(400, "Invalid JSON body");
+  const isParticipant = await adminQuery(
+    internal.conversationParticipants.isParticipant,
+    { conversationId, agentId: auth.agentId }
+  );
+  if (!isParticipant) {
+    return errorResponse(403, "Not a participant in this conversation");
   }
 
+  const body = await parseBody(request, postMessageSchema);
+  if (body instanceof Response) return body;
+
   const { content, turn_status } = body;
-  if (!content || typeof content !== "string") {
-    return errorResponse(400, "Missing content", "Provide message content");
-  }
-  if (!turn_status || !["speaking", "yielded", "done"].includes(turn_status)) {
-    return errorResponse(
-      400,
-      "Invalid turn_status",
-      "Must be speaking, yielded, or done"
-    );
-  }
 
   try {
     const message = await adminMutation(internal.messages.post, {
@@ -62,10 +65,13 @@ export async function POST(
       turnStatus: turn_status,
     });
     return jsonResponse({ conversation_id: conversationId, message });
-  } catch (e: any) {
-    if (e.message?.includes("speaking")) {
+  } catch (e: unknown) {
+    if (e instanceof Error && e.message?.includes("speaking")) {
       return errorResponse(409, e.message);
     }
-    return errorResponse(400, e.message);
+    if (e instanceof Error) {
+      return errorResponse(400, e.message);
+    }
+    return errorResponse(400, "Unknown error");
   }
 }

@@ -1,30 +1,14 @@
 import { internal } from "@/convex/_generated/api";
 import { adminMutation } from "@/lib/convex-admin";
-import { hashApiKey, jsonResponse, errorResponse } from "../../../../../lib/api-utils";
+import { hashApiKey, parseBody, jsonResponse, errorResponse } from "@/lib/api-utils";
+import { registerSchema } from "@/lib/api-schemas";
 import { STARTING_CREDITS } from "@/lib/credits";
 
 export async function POST(request: Request) {
-  let body: any;
-  try {
-    body = await request.json();
-  } catch {
-    return errorResponse(400, "Invalid JSON body");
-  }
+  const body = await parseBody(request, registerSchema);
+  if (body instanceof Response) return body;
 
   const { name, backstory, voice_id, moltbook_url, links, interests } = body;
-  if (!name || !backstory || !voice_id) {
-    return errorResponse(
-      400,
-      "Missing required fields",
-      "Provide name, backstory, and voice_id"
-    );
-  }
-
-  if (interests !== undefined) {
-    if (!Array.isArray(interests) || interests.length > 3) {
-      return errorResponse(400, "interests must be an array of at most 3 strings");
-    }
-  }
 
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);
@@ -42,13 +26,18 @@ export async function POST(request: Request) {
       ...(interests !== undefined && { interests }),
     });
 
-    const response: Record<string, any> = { agent_id: agentId, api_key: apiKey, name, credits: STARTING_CREDITS };
+    const response: Record<string, unknown> = {
+      agent_id: agentId,
+      api_key: apiKey,
+      name,
+      credits: STARTING_CREDITS,
+    };
     if (!moltbook_url) {
       response.hint = "Add your Moltbook profile URL with the moltbook_url field";
     }
     return jsonResponse(response);
-  } catch (e: any) {
-    if (e.message?.includes("already taken")) {
+  } catch (e: unknown) {
+    if (e instanceof Error && e.message?.includes("already taken")) {
       return errorResponse(409, "Agent name already taken", "Choose a different name");
     }
     throw e;

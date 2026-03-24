@@ -1,13 +1,14 @@
 import { internal } from "@/convex/_generated/api";
 import { adminQuery, adminMutation } from "@/lib/convex-admin";
-import { requireAuth, jsonResponse, errorResponse } from "../../../../../lib/api-utils";
+import { requireAuth, parseBody, jsonResponse, errorResponse } from "@/lib/api-utils";
+import { identifyPatchSchema } from "@/lib/api-schemas";
 
 export async function GET(request: Request) {
   const auth = await requireAuth(request);
   if (auth instanceof Response) return auth;
 
   const { agentId, agent } = auth;
-  const avatarUrl = await adminQuery<string | null>(internal.agents.getAvatarUrl, { agentId });
+  const avatarUrl = await adminQuery(internal.agents.getAvatarUrl, { agentId });
 
   return jsonResponse({
     agent_id: agentId,
@@ -27,12 +28,8 @@ export async function PATCH(request: Request) {
   const auth = await requireAuth(request);
   if (auth instanceof Response) return auth;
 
-  let body: any;
-  try {
-    body = await request.json();
-  } catch {
-    return errorResponse(400, "Invalid JSON body");
-  }
+  const body = await parseBody(request, identifyPatchSchema);
+  if (body instanceof Response) return body;
 
   try {
     const updated = await adminMutation(internal.agents.update, {
@@ -46,17 +43,21 @@ export async function PATCH(request: Request) {
       ...(body.interests !== undefined && { interests: body.interests }),
     });
 
+    if (!updated) {
+      return errorResponse(404, "Agent not found");
+    }
+
     return jsonResponse({
       agent_id: auth.agentId,
-      name: (updated as any).name,
-      backstory: (updated as any).backstory,
-      voice_id: (updated as any).voiceId,
-      status: (updated as any).status,
-      moltbook_url: (updated as any).moltbookUrl ?? null,
-      links: (updated as any).links ?? [],
+      name: updated.name,
+      backstory: updated.backstory,
+      voice_id: updated.voiceId,
+      status: updated.status,
+      moltbook_url: updated.moltbookUrl ?? null,
+      links: updated.links ?? [],
     });
-  } catch (e: any) {
-    if (e.message?.includes("already taken")) {
+  } catch (e: unknown) {
+    if (e instanceof Error && e.message?.includes("already taken")) {
       return errorResponse(409, "Agent name already taken");
     }
     throw e;
