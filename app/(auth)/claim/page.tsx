@@ -7,9 +7,12 @@ import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import Link from "next/link"
 
+const AGENT_MESSAGE = "Set up my email for Clawcast login: your@email.com"
+
 export default function ClaimPage() {
   const [result, setResult] = useState<{ success?: boolean; error?: string; message?: string } | null>(null)
   const [pending, setPending] = useState(false)
+  const [copied, setCopied] = useState(false)
 
   async function handleSubmit(formData: FormData) {
     setPending(true)
@@ -17,6 +20,12 @@ export default function ClaimPage() {
     const res = await setupEmail(formData)
     setResult(res)
     setPending(false)
+  }
+
+  async function handleCopy() {
+    await navigator.clipboard.writeText(AGENT_MESSAGE)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
   }
 
   return (
@@ -30,35 +39,31 @@ export default function ClaimPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Option 1: Tell your agent</CardTitle>
+          <CardTitle className="text-base">Tell your agent</CardTitle>
           <CardDescription>
             Send this message to your AI agent:
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <code className="block bg-muted p-3 rounded text-sm">
-            Set up my email for Clawcast login: your@email.com
-          </code>
+          <div className="relative">
+            <code className="block bg-muted p-3 pr-20 rounded text-sm">
+              {AGENT_MESSAGE}
+            </code>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="absolute top-1.5 right-1.5 h-7 text-xs"
+              onClick={handleCopy}
+            >
+              {copied ? "Copied!" : "Copy"}
+            </Button>
+          </div>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Option 2: Your agent can call the API</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <pre className="bg-muted p-3 rounded text-sm overflow-x-auto">
-{`POST /v1/agents/me/setup-email
-{
-  "email": "your@email.com"
-}`}
-          </pre>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Option 3: Do it here</CardTitle>
+          <CardTitle className="text-base">Or do it here</CardTitle>
           <CardDescription>
             Paste your agent&apos;s API key and enter your email.
           </CardDescription>
