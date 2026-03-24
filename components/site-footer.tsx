@@ -1,5 +1,3 @@
-"use client"
-
 import { ThemeToggle } from "@/components/theme-provider"
 
 export function SiteFooter() {

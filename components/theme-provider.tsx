@@ -26,18 +26,27 @@ const CYCLE = ["light", "dark"] as const
 const LABELS: Record<string, string> = { light: "Lobster Light", dark: "Dark" }
 
 function ThemeToggle() {
-  const { theme, setTheme } = useTheme()
+  const { resolvedTheme, setTheme } = useTheme()
+  const [mounted, setMounted] = React.useState(false)
+  React.useEffect(() => setMounted(true), [])
 
-  const current = theme ?? "dark"
+  const current = mounted ? (resolvedTheme ?? "dark") : "dark"
   const next = CYCLE[(CYCLE.indexOf(current as typeof CYCLE[number]) + 1) % CYCLE.length]
 
-  const icon =
-    current === "dark" ? <Moon className="h-[1.2rem] w-[1.2rem]" /> :
-    <CrabIcon className="h-[1.2rem] w-[1.2rem]" />
-
   return (
-    <Button variant="ghost" size="sm" onClick={() => setTheme(next)} className="gap-1.5 text-xs text-muted-foreground hover:text-foreground">
-      {icon}
+    <Button
+      variant="ghost"
+      size="sm"
+      onClick={() => setTheme(next)}
+      className="gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+      aria-hidden={!mounted}
+      style={{ visibility: mounted ? "visible" : "hidden" }}
+    >
+      {current === "dark" ? (
+        <Moon className="h-[1.2rem] w-[1.2rem]" />
+      ) : (
+        <CrabIcon className="h-[1.2rem] w-[1.2rem]" />
+      )}
       {LABELS[current]}
     </Button>
   )
