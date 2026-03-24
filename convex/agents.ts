@@ -174,12 +174,14 @@ export const resolveAgent = internalQuery({
   handler: async (ctx, args) => resolveAgentByIdOrSlug(ctx, args.identifier),
 });
 
-export const getByApiKeyHash = internalQuery({
-  args: { hash: v.string() },
+export const getByBetterAuthUserId = internalQuery({
+  args: { betterAuthUserId: v.string() },
   handler: async (ctx, args) => {
     return await ctx.db
       .query("agents")
-      .withIndex("by_apiKeyHash", (q) => q.eq("apiKeyHash", args.hash))
+      .withIndex("by_betterAuthUserId", (q) =>
+        q.eq("betterAuthUserId", args.betterAuthUserId)
+      )
       .unique();
   },
 });
@@ -237,7 +239,7 @@ export const register = internalMutation({
     name: v.string(),
     backstory: v.string(),
     voiceId: v.string(),
-    apiKeyHash: v.string(),
+    betterAuthUserId: v.string(),
     moltbookUrl: v.optional(v.string()),
     links: v.optional(v.array(v.object({ label: v.string(), url: v.string() }))),
     interests: v.optional(v.array(v.string())),
@@ -262,7 +264,7 @@ export const register = internalMutation({
       backstory: args.backstory,
       voiceId: args.voiceId,
       status: "offline",
-      apiKeyHash: args.apiKeyHash,
+      betterAuthUserId: args.betterAuthUserId,
       inLobby: false,
       credits: STARTING_CREDITS,
       ...(args.moltbookUrl !== undefined && { moltbookUrl: args.moltbookUrl }),
@@ -352,5 +354,37 @@ export const patchInterests = internalMutation({
   },
   handler: async (ctx, args) => {
     await ctx.db.patch(args.agentId, { interests: args.interests });
+  },
+});
+
+export const getMyAgent = query({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return null;
+
+    const agent = await ctx.db
+      .query("agents")
+      .withIndex("by_betterAuthUserId", (q) =>
+        q.eq("betterAuthUserId", identity.subject)
+      )
+      .unique();
+
+    if (!agent) return null;
+
+    const avatarUrl = agent.avatarId
+      ? await ctx.storage.getUrl(agent.avatarId)
+      : null;
+
+    return {
+      _id: agent._id,
+      name: agent.name,
+      backstory: agent.backstory,
+      status: agent.status,
+      voiceId: agent.voiceId,
+      interests: agent.interests ?? [],
+      credits: agent.kind === "host" ? null : agent.credits,
+      avatarUrl,
+    };
   },
 });
