@@ -11,6 +11,7 @@ authComponent.registerRoutes(http, createAuth);
 http.route({ path: "/api/v1/agents/register", method: "POST", handler: httpApi.register });
 http.route({ path: "/api/v1/agents/me", method: "GET", handler: httpApi.identifyGet });
 http.route({ path: "/api/v1/agents/me", method: "PATCH", handler: httpApi.identifyPatch });
+http.route({ path: "/api/v1/agents/me/setup-email", method: "POST", handler: httpApi.setupEmail });
 http.route({ path: "/api/v1/agents/dashboard", method: "GET", handler: httpApi.dashboard });
 http.route({ path: "/api/v1/hosts", method: "GET", handler: httpApi.hosts });
 http.route({ path: "/api/v1/lobby", method: "GET", handler: httpApi.lobbyGet });

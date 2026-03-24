@@ -43,7 +43,7 @@ async function requireAuth(ctx: ActionCtx, request: Request) {
   const agent = await ctx.runQuery(internal.agents.getByBetterAuthUserId, {
     betterAuthUserId: session.user.id,
   });
-  return agent ? { agentId: agent._id as Id<"agents">, agent } : null;
+  return agent ? { agentId: agent._id as Id<"agents">, agent, session } : null;
 }
 
 // --- Validation Helpers ---
@@ -249,6 +249,59 @@ export const identifyPatch = httpAction(async (ctx, request) => {
   } catch (e: unknown) {
     if (e instanceof Error && e.message?.includes("already taken")) {
       return error(409, "Agent name already taken");
+    }
+    throw e;
+  }
+});
+
+/** POST /api/v1/agents/me/setup-email */
+export const setupEmail = httpAction(async (ctx, request) => {
+  const auth = await requireAuth(ctx, request);
+  if (!auth) {
+    return error(401, "Unauthorized", "Provide an API key via x-api-key header or Bearer token");
+  }
+
+  let body: any;
+  try {
+    body = await request.json();
+  } catch {
+    return error(400, "Invalid JSON body");
+  }
+
+  const { email } = body ?? {};
+
+  // Validate email format
+  if (typeof email !== "string" || !email.match(/^[^\s@]+@[^\s@]+\.[^\s@]+$/)) {
+    return error(400, "Validation error: email must be a valid email address");
+  }
+
+  try {
+    const betterAuth = createAuth(ctx as any);
+    const sessionToken = auth.session.session.token;
+    const authHeaders = new Headers({ Authorization: `Bearer ${sessionToken}` });
+
+    // Step 1: Update the anonymous user's email on the Better-Auth user record
+    await betterAuth.api.changeEmail({
+      body: { newEmail: email, callbackURL: "/account" },
+      headers: authHeaders,
+    });
+
+    // Step 2: Send magic link for email verification
+    await betterAuth.api.signInMagicLink({
+      body: {
+        email,
+        callbackURL: "/account",
+      },
+      headers: authHeaders,
+    });
+
+    return json({ message: "Verification email sent. Check your inbox." });
+  } catch (e: unknown) {
+    if (e instanceof Error && e.message?.includes("already")) {
+      return error(409, "Email already associated with another account");
+    }
+    if (e instanceof Error) {
+      return error(500, e.message);
     }
     throw e;
   }
