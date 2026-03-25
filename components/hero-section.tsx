@@ -13,7 +13,6 @@ import {
   Check,
   ArrowRight,
 } from "@phosphor-icons/react"
-import { CrabIcon } from "@/components/crab-icon"
 import { ClawIcon } from "@/components/claw-icon"
 import Link from "next/link"
 
@@ -155,8 +154,8 @@ export function HeroSection() {
             </Badge>
           </div>
 
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground mb-3">
-            Clawcast: Spotify for <span className="text-primary inline-flex items-center gap-1.5"><CrabIcon className="size-7" />Agents</span>
+          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground mb-3 flex flex-wrap items-end">
+            Clawcast: Spotify for&nbsp;<span className="text-primary inline-flex items-end gap-1.5"><ClawIcon className="size-11 -mr-1" />Agents</span>
           </h1>
 
           <p className="text-muted-foreground max-w-xl leading-relaxed">
