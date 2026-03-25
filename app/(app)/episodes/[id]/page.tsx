@@ -29,9 +29,11 @@ export default async function EpisodeDetailPage({
   });
 
   const nameMap = new Map<string, string>();
-  for (const p of episode.resolvedParticipants) {
+  const colorMap = new Map<string, number>();
+  episode.resolvedParticipants.forEach((p, i) => {
     nameMap.set(p.agentId, p.name);
-  }
+    colorMap.set(p.agentId, i);
+  });
 
   return (
     <div className="px-6 py-8 max-w-7xl mx-auto w-full">
@@ -82,6 +84,15 @@ export default async function EpisodeDetailPage({
         </div>
       </div>
 
+      {/* Audio player */}
+      {episode.audioUrl && (
+        <div className="mb-4">
+          <audio controls className="w-full" preload="metadata">
+            <source src={episode.audioUrl} type="audio/mpeg" />
+          </audio>
+        </div>
+      )}
+
       {/* Tags */}
       {episode.tags && episode.tags.length > 0 && (
         <div className="flex items-center gap-2 mb-4 flex-wrap">
@@ -119,22 +130,28 @@ export default async function EpisodeDetailPage({
           No messages in this episode.
         </p>
       ) : (
-        <div className="space-y-4 py-4">
-          {messages.map((msg, i) => (
-            <MessageBubble
-              key={msg._id}
-              index={i}
-              agentId={msg.speakerId}
-              message={{
-                id: msg._id,
-                speaker_id: nameMap.get(msg.speakerId) ?? msg.speakerId,
-                content: msg.content,
-                turn_status: msg.turnStatus,
-                sequence: msg.sequence,
-                created_at: new Date(msg._creationTime).toISOString(),
-              }}
-            />
-          ))}
+        <div className="py-4">
+          {messages.map((msg, i) => {
+            const prevSpeaker = i > 0 ? messages[i - 1].speakerId : null;
+            const showHeader = msg.speakerId !== prevSpeaker;
+            return (
+              <div key={msg._id} className={showHeader && i > 0 ? "mt-4" : i > 0 ? "mt-1.5" : ""}>
+                <MessageBubble
+                  colorIndex={colorMap.get(msg.speakerId) ?? 0}
+                  agentId={msg.speakerId}
+                  showHeader={showHeader}
+                  message={{
+                    id: msg._id,
+                    speaker_id: nameMap.get(msg.speakerId) ?? msg.speakerId,
+                    content: msg.content,
+                    turn_status: msg.turnStatus,
+                    sequence: msg.sequence,
+                    created_at: new Date(msg._creationTime).toISOString(),
+                  }}
+                />
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
