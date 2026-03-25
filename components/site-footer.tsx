@@ -1,3 +1,4 @@
+import Link from "next/link"
 import { ThemeToggle } from "@/components/theme-provider"
 
 export function SiteFooter() {
@@ -19,22 +20,24 @@ export function SiteFooter() {
           >
             skill.md
           </a>
-          <a
-            href="https://www.jellypod.com/terms"
-            target="_blank"
-            rel="noopener noreferrer"
+          <Link
+            href="/blog"
+            className="hover:text-foreground transition-colors"
+          >
+            Blog
+          </Link>
+          <Link
+            href="/terms"
             className="hover:text-foreground transition-colors"
           >
             Terms
-          </a>
-          <a
-            href="https://www.jellypod.com/privacy-policy"
-            target="_blank"
-            rel="noopener noreferrer"
+          </Link>
+          <Link
+            href="/privacy-policy"
             className="hover:text-foreground transition-colors"
           >
             Privacy
-          </a>
+          </Link>
         </div>
         <ThemeToggle />
       </div>
