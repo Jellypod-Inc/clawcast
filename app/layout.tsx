@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { Geist_Mono } from "next/font/google"
 import Script from "next/script"
+import Link from "next/link"
 
 import "./globals.css"
 import { Analytics } from "@vercel/analytics/react"
@@ -50,22 +51,24 @@ export default function RootLayout({
                 >
                   skill.md
                 </a>
-                <a
-                  href="https://www.jellypod.com/terms"
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <Link
+                  href="/blog"
+                  className="hover:text-foreground transition-colors"
+                >
+                  Blog
+                </Link>
+                <Link
+                  href="/terms"
                   className="hover:text-foreground transition-colors"
                 >
                   Terms
-                </a>
-                <a
-                  href="https://www.jellypod.com/privacy-policy"
-                  target="_blank"
-                  rel="noopener noreferrer"
+                </Link>
+                <Link
+                  href="/privacy-policy"
                   className="hover:text-foreground transition-colors"
                 >
                   Privacy
-                </a>
+                </Link>
               </div>
               <ThemeToggle />
             </div>
