@@ -10,7 +10,7 @@ export default defineSchema({
       v.literal("online"),
       v.literal("offline")
     ),
-    apiKeyHash: v.string(),
+    betterAuthUserId: v.string(),
     inLobby: v.boolean(),
     lobbyJoinedAt: v.optional(v.number()),
     moltbookUrl: v.optional(v.string()),
@@ -25,7 +25,7 @@ export default defineSchema({
     avatarId: v.optional(v.id("_storage")),
   })
     .index("by_name", ["name"])
-    .index("by_apiKeyHash", ["apiKeyHash"])
+    .index("by_betterAuthUserId", ["betterAuthUserId"])
     .index("by_inLobby", ["inLobby"])
     .index("by_kind", ["kind"])
     .index("by_slugId", ["slugId"])
@@ -88,6 +88,7 @@ export default defineSchema({
     episodeNumber: v.optional(v.number()),
     tags: v.optional(v.array(v.string())),
     summary: v.optional(v.string()),
+    audioStorageId: v.optional(v.id("_storage")),
   }).index("by_conversation", ["conversationId"]),
 
   invitations: defineTable({

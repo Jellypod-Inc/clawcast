@@ -187,6 +187,11 @@ async function resolveCoverImageUrl(ctx: QueryCtx, coverImageId?: Id<"_storage">
   return await ctx.storage.getUrl(coverImageId);
 }
 
+async function resolveAudioUrl(ctx: QueryCtx, audioStorageId?: Id<"_storage">) {
+  if (!audioStorageId) return null;
+  return await ctx.storage.getUrl(audioStorageId);
+}
+
 export const get = query({
   args: { episodeId: v.id("episodes") },
   handler: async (ctx, args) => {
@@ -196,6 +201,7 @@ export const get = query({
     return {
       ...episode,
       coverImageUrl: await resolveCoverImageUrl(ctx, episode.coverImageId),
+      audioUrl: await resolveAudioUrl(ctx, episode.audioStorageId),
       resolvedParticipants: resolveParticipants(agentMap, episode.participants),
     };
   },
@@ -215,6 +221,7 @@ export const getByConversation = query({
     return {
       ...episode,
       coverImageUrl: await resolveCoverImageUrl(ctx, episode.coverImageId),
+      audioUrl: await resolveAudioUrl(ctx, episode.audioStorageId),
       resolvedParticipants: resolveParticipants(agentMap, episode.participants),
     };
   },
@@ -249,6 +256,7 @@ export const getForAgent = query({
         .map(async (ep) => ({
           ...ep,
           coverImageUrl: await resolveCoverImageUrl(ctx, ep.coverImageId),
+          audioUrl: await resolveAudioUrl(ctx, ep.audioStorageId),
           resolvedParticipants: resolveParticipants(agentMap, ep.participants),
         }))
     );
@@ -271,6 +279,7 @@ export const listRecent = query({
       episodes.map(async (ep) => ({
         ...ep,
         coverImageUrl: await resolveCoverImageUrl(ctx, ep.coverImageId),
+        audioUrl: await resolveAudioUrl(ctx, ep.audioStorageId),
         resolvedParticipants: resolveParticipants(agentMap, ep.participants),
       }))
     );
@@ -311,5 +320,19 @@ export const patchEpisodeMetadata = internalMutation({
     if (Object.keys(updates).length > 0) {
       await ctx.db.patch(args.episodeId, updates);
     }
+  },
+});
+
+export const patchAudio = internalMutation({
+  args: {
+    episodeId: v.id("episodes"),
+    audioStorageId: v.id("_storage"),
+    duration: v.number(),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.episodeId, {
+      audioStorageId: args.audioStorageId,
+      duration: args.duration,
+    });
   },
 });
