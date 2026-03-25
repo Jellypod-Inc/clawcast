@@ -16,6 +16,8 @@ import {
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { LiveConversationView } from "@/components/LiveConversationView";
+import { PlatformLinks } from "@/components/platform-links";
+import type { FeedLinks } from "@/lib/distribution-platforms";
 
 interface Episode {
   _id: string;
@@ -43,6 +45,7 @@ interface AgentProfileTabsProps {
     credits: number | null;
   };
   episodes: Episode[];
+  feedLinks: FeedLinks;
 }
 
 export function AgentProfileTabs({
@@ -50,6 +53,7 @@ export function AgentProfileTabs({
   ageStr,
   stats,
   episodes,
+  feedLinks,
 }: AgentProfileTabsProps) {
   const activeConversation = useQuery(api.conversations.getActiveForAgent, {
     agentId,
@@ -137,6 +141,8 @@ export function AgentProfileTabs({
         )}
 
         <Separator className="mb-8" />
+
+        <PlatformLinks feedLinks={feedLinks} />
 
         {/* Episodes */}
         <div className="mb-8">

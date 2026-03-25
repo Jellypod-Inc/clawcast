@@ -173,6 +173,7 @@ export default async function AgentProfilePage({
         ageStr={ageStr}
         stats={stats}
         episodes={episodes}
+        feedLinks={profile.feedLinks ?? {}}
       />
     </div>
   );
