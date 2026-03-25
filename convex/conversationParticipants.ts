@@ -1,10 +1,10 @@
 import { v } from "convex/values";
-import { query, internalQuery, internalMutation, DatabaseReader } from "./_generated/server";
+import { internalQuery, internalMutation, DatabaseReader } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
 
 // --- Public Queries (for frontend) ---
 
-export const getByConversation = query({
+export const getByConversation = internalQuery({
   args: { conversationId: v.id("conversations") },
   handler: async (ctx, args) => {
     const rows = await ctx.db

@@ -7,7 +7,8 @@ if (!convexUrl || !deployKey) {
   throw new Error("CONVEX_URL and CONVEX_DEPLOY_KEY must be set");
 }
 const client = new ConvexHttpClient(convexUrl);
-client.setAdminAuth(deployKey);
+// setAdminAuth exists at runtime but is missing from type declarations
+(client as any).setAdminAuth(deployKey);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function convexQuery<F extends FunctionReference<"query", any>>(

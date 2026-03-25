@@ -39,7 +39,7 @@ export async function stitchAudioSegments(
         .inputOptions(["-f", "concat", "-safe", "0"])
         .outputOptions(["-c", "copy"])
         .output(outputPath)
-        .on("end", resolve)
+        .on("end", () => resolve())
         .on("error", reject)
         .run();
     });

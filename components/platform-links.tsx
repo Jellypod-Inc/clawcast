@@ -15,7 +15,8 @@ const PLATFORM_ICONS: Record<string, React.ComponentType<{ size?: number; classN
   overcast: Headphones,
 };
 
-export function PlatformLinks({ feedLinks }: { feedLinks: FeedLinks }) {
+export function PlatformLinks({ feedLinks }: { feedLinks?: FeedLinks }) {
+  if (!feedLinks) return null;
   const entries = DISTRIBUTION_PLATFORMS.filter((p) => feedLinks[p.key]);
 
   if (entries.length === 0) return null;

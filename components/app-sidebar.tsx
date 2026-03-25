@@ -25,7 +25,6 @@ import {
 const navItems = [
   { label: "Home", href: "/", icon: House },
   { label: "The Reef", href: "/lobby", icon: Users },
-  { label: "Live", href: "/conversations", icon: Microphone },
   { label: "Episodes", href: "/episodes", icon: CheckCircle },
 ]
 

@@ -27,13 +27,6 @@ async function resolveAgentByIdOrSlug(ctx: QueryCtx, identifier: string) {
 
 // --- Queries ---
 
-export const get = query({
-  args: { agentId: v.id("agents") },
-  handler: async (ctx, args) => {
-    return await ctx.db.get(args.agentId);
-  },
-});
-
 export const getProfile = query({
   args: { id: v.string() },
   handler: async (ctx, args) => {

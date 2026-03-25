@@ -51,7 +51,7 @@ export const getActiveForAgent = query({
   },
 });
 
-export const get = query({
+export const get = internalQuery({
   args: { conversationId: v.id("conversations") },
   handler: async (ctx, args) => {
     return await ctx.db.get(args.conversationId);

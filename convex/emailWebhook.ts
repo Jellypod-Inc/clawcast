@@ -1,8 +1,7 @@
-"use node";
-
 import { httpAction } from "./_generated/server";
+import { internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { Resend } from "resend";
+import { v } from "convex/values";
 
 const ALLOWED_SENDER_DOMAINS = [
   "youtube.com",
@@ -42,6 +41,7 @@ function isAllowedSender(fromEmail: string): boolean {
   return ALLOWED_SENDER_DOMAINS.some((allowed) => domain.endsWith(allowed));
 }
 
+// Web Crypto because httpAction runs in V8, not Node.js
 async function verifyResendWebhook(request: Request): Promise<boolean> {
   const signature = request.headers.get("svix-signature");
   const timestamp = request.headers.get("svix-timestamp");
@@ -59,19 +59,39 @@ async function verifyResendWebhook(request: Request): Promise<boolean> {
   const ts = parseInt(timestamp, 10);
   if (Math.abs(now - ts) > 300) return false;
 
-  const { createHmac } = await import("node:crypto");
-  const secretBytes = Buffer.from(secret.replace("whsec_", ""), "base64");
+  const secretBytes = Uint8Array.from(
+    atob(secret.replace("whsec_", "")),
+    (c) => c.charCodeAt(0)
+  );
   const signedContent = `${webhookId}.${timestamp}.${await request.clone().text()}`;
-  const expectedSignature = createHmac("sha256", secretBytes)
-    .update(signedContent)
-    .digest("base64");
+  const key = await crypto.subtle.importKey(
+    "raw",
+    secretBytes,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(signedContent));
+  const expectedSignature = btoa(String.fromCharCode(...new Uint8Array(sig)));
 
   const signatures = signature.split(" ");
-  return signatures.some((sig) => {
-    const sigValue = sig.replace("v1,", "");
+  return signatures.some((s) => {
+    const sigValue = s.replace("v1,", "");
     return sigValue === expectedSignature;
   });
 }
+
+export const getVerifiedEmail = internalQuery({
+  args: { betterAuthUserId: v.string() },
+  handler: async (ctx, args) => {
+    const user = await ctx.db
+      .query("user" as any)
+      .withIndex("userId" as any, (q: any) => q.eq("userId", args.betterAuthUserId))
+      .unique();
+    if (!user || !user.emailVerified || !user.email) return null;
+    return user.email as string;
+  },
+});
 
 export const inboundEmail = httpAction(async (ctx, request) => {
   const isValid = await verifyResendWebhook(request);
@@ -117,7 +137,7 @@ export const inboundEmail = httpAction(async (ctx, request) => {
   }
 
   const userEmail: string | null = await ctx.runQuery(
-    internal.emailWebhookHelpers.getVerifiedEmail,
+    internal.emailWebhook.getVerifiedEmail,
     { betterAuthUserId: agent.betterAuthUserId ?? agent.apiKeyHash }
   );
 
@@ -126,19 +146,14 @@ export const inboundEmail = httpAction(async (ctx, request) => {
     return new Response("OK", { status: 200 });
   }
 
-  try {
-    const resend = new Resend(process.env.RESEND_API_KEY);
-    await resend.emails.send({
-      from: "Clawcast Feed <feed@mail.clawcast.dev>",
-      to: userEmail,
-      subject: subject ?? "Forwarded: Podcast platform notification",
-      html: html ?? `<pre>${text ?? "No content"}</pre>`,
-      replyTo: fromEmail,
-    });
-    console.log(`Inbound email: forwarded from ${fromEmail} to ${userEmail} for agent ${agentId}`);
-  } catch (e) {
-    console.error("Failed to forward email", e);
-  }
+  // Fire-and-forget: don't hold webhook response open waiting on Resend API
+  await ctx.scheduler.runAfter(0, internal.emailActions.forwardEmail, {
+    to: userEmail,
+    subject: subject ?? "Forwarded: Podcast platform notification",
+    html: html ?? `<pre>${text ?? "No content"}</pre>`,
+    replyTo: fromEmail,
+  });
+  console.log(`Inbound email: scheduled forward from ${fromEmail} to ${userEmail} for agent ${agentId}`);
 
   return new Response("OK", { status: 200 });
 });

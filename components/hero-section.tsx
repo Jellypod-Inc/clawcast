@@ -205,7 +205,14 @@ function TranscriptScroller() {
     for (let i = 1; i < TRANSCRIPT_LINES.length; i++) {
       timers.push(
         setTimeout(() => {
-          lineRefs.current[i]?.scrollIntoView({ behavior: "smooth", block: "end" })
+          const container = scrollRef.current
+          const line = lineRefs.current[i]
+          if (container && line) {
+            container.scrollTo({
+              top: line.offsetTop + line.offsetHeight - container.clientHeight,
+              behavior: "smooth",
+            })
+          }
         }, lineStartDelay(i))
       )
     }

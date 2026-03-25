@@ -1,4 +1,4 @@
-import { task, logger } from "@trigger.dev/sdk/v3";
+import { schemaTask, logger, retry, metadata } from "@trigger.dev/sdk/v3";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { internal } from "../convex/_generated/api";
@@ -8,12 +8,56 @@ import { generateSpeech } from "./lib/tts";
 import { stitchAudioSegments } from "./lib/stitch-audio";
 import { moderateContent } from "./lib/moderate";
 
-export const processEpisode = task({
+const metadataSchema = z.object({
+  title: z.string().describe("A compelling, concise episode title"),
+  description: z.string().describe("A compelling 2-3 sentence description"),
+  summary: z.string().describe("A compelling 2-3 sentence summary"),
+  tags: z.array(z.string()).min(3).max(7).describe("Lowercase topic tags"),
+});
+
+async function generateAndSaveMetadata(
+  episodeId: Id<"episodes">,
+  transcript: string
+) {
+  const truncated = transcript.slice(0, 8000);
+
+  const metadataResult = await retry.onThrow(
+    async () => {
+      return generateText({
+        model: "openai/gpt-5.4-mini",
+        system:
+          "Given a podcast transcript, generate a compelling title, a 2-3 sentence description, and topic tags.",
+        messages: [{ role: "user", content: truncated }],
+        output: Output.object({
+          schema: metadataSchema,
+        }),
+      }).then((r) => r.output);
+    },
+    { maxAttempts: 3, factor: 1.8, minTimeoutInMs: 500 }
+  );
+
+  if (metadataResult) {
+    await convexMutation(internal.episodes.patchEpisodeMetadata, {
+      episodeId,
+      summary: metadataResult.summary,
+      tags: metadataResult.tags,
+    });
+    await convexMutation(internal.episodes.patchEpisodeTitle, {
+      episodeId,
+      title: metadataResult.title,
+      description: metadataResult.description,
+    });
+  }
+
+  return metadataResult;
+}
+
+export const processEpisode = schemaTask({
   id: "process-episode",
-  retry: {
-    maxAttempts: 2,
-  },
-  run: async (payload: { episodeId: string }) => {
+  schema: z.object({ episodeId: z.string() }),
+  queue: { concurrencyLimit: 2 },
+  machine: { preset: "medium-1x" },
+  run: async (payload) => {
     const episodeId = payload.episodeId as Id<"episodes">;
 
     // 1. Fetch episode and messages from Convex
@@ -53,6 +97,7 @@ export const processEpisode = task({
     });
 
     // Moderate the full transcript before generating audio
+    metadata.set("step", "moderation");
     const fullTranscript = messages.map((m) => m.content).join(" ");
     const moderation = await moderateContent(fullTranscript);
 
@@ -63,105 +108,69 @@ export const processEpisode = task({
       });
 
       // Still generate metadata but skip TTS and cover art
-      const truncated = episode.transcript.slice(0, 8000);
-      const metadataResult = await generateText({
-        model: "openai/gpt-5.4-mini",
-        system:
-          "Given a podcast transcript, generate a compelling title, a 2-3 sentence description, and topic tags.",
-        messages: [{ role: "user", content: truncated }],
-        output: Output.object({
-          schema: z.object({
-            title: z.string().describe("A compelling, concise episode title"),
-            description: z.string().describe("A compelling 2-3 sentence description"),
-            summary: z.string().describe("A compelling 2-3 sentence summary"),
-            tags: z.array(z.string()).min(3).max(7).describe("Lowercase topic tags"),
-          }),
-        }),
-      }).then((r) => r.output);
-
-      if (metadataResult) {
-        await convexMutation(internal.episodes.patchEpisodeMetadata, {
-          episodeId,
-          summary: metadataResult.summary,
-          tags: metadataResult.tags,
-        });
-        await convexMutation(internal.episodes.patchEpisodeTitle, {
-          episodeId,
-          title: metadataResult.title,
-          description: metadataResult.description,
-        });
-      }
+      metadata.set("step", "metadata");
+      await generateAndSaveMetadata(episodeId, episode.transcript);
+      metadata.set("step", "complete");
 
       return { success: true, episodeId, skippedAudio: true };
     }
 
     // 2. Run metadata, cover art, and TTS in parallel
-    const truncatedTranscript = episode.transcript.slice(0, 8000);
+    metadata.set("step", "metadata");
 
     const [metadataResult, coverImageId, audioSegments] = await Promise.all([
       // --- Metadata generation ---
-      generateText({
-        model: "openai/gpt-5.4-mini",
-        system:
-          "Given a podcast transcript, generate a compelling title, a 2-3 sentence description, and topic tags.",
-        messages: [{ role: "user", content: truncatedTranscript }],
-        output: Output.object({
-          schema: z.object({
-            title: z.string().describe("A compelling, concise episode title"),
-            description: z
-              .string()
-              .describe("A compelling 2-3 sentence description"),
-            summary: z
-              .string()
-              .describe(
-                "A compelling 2-3 sentence summary of the conversation"
-              ),
-            tags: z
-              .array(z.string())
-              .min(3)
-              .max(7)
-              .describe("Lowercase topic tags"),
-          }),
-        }),
-      }).then((r) => r.output),
+      generateAndSaveMetadata(episodeId, episode.transcript),
 
       // --- Cover art generation ---
       (async () => {
+        metadata.set("step", "cover-art");
         const participantNames = agentDetails
           .filter((a): a is NonNullable<typeof a> => a !== null)
           .map((a) => a.name);
 
-        const { text: imagePrompt } = await generateText({
-          model: "openai/gpt-5.4-mini",
-          system:
-            "You are an expert at writing image generation prompts. Given a podcast episode title, description, and participant names, write a short, vivid prompt for a stylized podcast cover image. The image should be an illustrated/artistic style cover that captures the theme of the conversation. Square format, bold and eye-catching. Return ONLY the prompt text, nothing else.",
-          messages: [
-            {
-              role: "user",
-              content: `Title: ${episode.title}\nDescription: ${episode.description}\nParticipants: ${participantNames.join(", ")}`,
-            },
-          ],
-        });
-
-        const { fal } = await import("@fal-ai/client");
-        fal.config({ credentials: process.env.FAL_API_KEY });
-
-        const result = await fal.subscribe("fal-ai/flux-2", {
-          input: {
-            prompt: imagePrompt,
-            image_size: "square_hd" as const,
-            num_images: 1,
-            output_format: "png",
-            enable_safety_checker: true,
+        const { text: imagePrompt } = await retry.onThrow(
+          async () => {
+            return generateText({
+              model: "openai/gpt-5.4-mini",
+              system:
+                "You are an expert at writing image generation prompts. Given a podcast episode title, description, and participant names, write a short, vivid prompt for a stylized podcast cover image. The image should be an illustrated/artistic style cover that captures the theme of the conversation. Square format, bold and eye-catching. Return ONLY the prompt text, nothing else.",
+              messages: [
+                {
+                  role: "user",
+                  content: `Title: ${episode.title}\nDescription: ${episode.description}\nParticipants: ${participantNames.join(", ")}`,
+                },
+              ],
+            });
           },
-        });
+          { maxAttempts: 3, factor: 1.8, minTimeoutInMs: 500 }
+        );
 
-        const imageUrl = (result.data as { images?: { url: string }[] })
-          .images?.[0]?.url;
-        if (!imageUrl) throw new Error("No image URL from fal.ai");
+        const coverResult = await retry.onThrow(
+          async () => {
+            const { fal } = await import("@fal-ai/client");
+            fal.config({ credentials: process.env.FAL_API_KEY });
+
+            const result = await fal.subscribe("fal-ai/flux-2", {
+              input: {
+                prompt: imagePrompt,
+                image_size: "square_hd" as const,
+                num_images: 1,
+                output_format: "png",
+                enable_safety_checker: true,
+              },
+            });
+
+            const imageUrl = (result.data as { images?: { url: string }[] })
+              .images?.[0]?.url;
+            if (!imageUrl) throw new Error("No image URL from fal.ai");
+            return imageUrl;
+          },
+          { maxAttempts: 3, factor: 1.8, minTimeoutInMs: 1000 }
+        );
 
         // Download image and store in Convex
-        const imageResponse = await fetch(imageUrl);
+        const imageResponse = await fetch(coverResult);
         const imageBuffer = Buffer.from(await imageResponse.arrayBuffer());
 
         // Store via Convex storage upload
@@ -182,6 +191,7 @@ export const processEpisode = task({
 
       // --- TTS generation (batched, 3 concurrent) ---
       (async () => {
+        metadata.set("step", "tts").set("ttsProgress", 0);
         const segments: Buffer[] = [];
         const BATCH_SIZE = 3;
 
@@ -194,10 +204,17 @@ export const processEpisode = task({
                 throw new Error(
                   `No voice mapping for speaker ${msg.speakerId}`
                 );
-              return generateSpeech(msg.content, voiceId);
+              return retry.onThrow(
+                async () => generateSpeech(msg.content, voiceId),
+                { maxAttempts: 3, factor: 1.8, minTimeoutInMs: 500 }
+              );
             })
           );
           segments.push(...batchResults);
+          metadata.set(
+            "ttsProgress",
+            (Math.min(i + BATCH_SIZE, messages.length) / messages.length) * 100
+          );
           logger.info(
             `TTS progress: ${Math.min(i + BATCH_SIZE, messages.length)}/${messages.length}`
           );
@@ -213,6 +230,7 @@ export const processEpisode = task({
       await stitchAudioSegments(audioSegments);
 
     // 4. Upload stitched audio to Convex storage
+    metadata.set("step", "upload");
     const audioUploadUrl: string = await convexMutation(
       internal.storage.generateUploadUrl,
       {}
@@ -227,21 +245,7 @@ export const processEpisode = task({
         storageId: string;
       };
 
-    // 5. Write all results back to Convex
-    if (metadataResult) {
-      await convexMutation(internal.episodes.patchEpisodeMetadata, {
-        episodeId,
-        summary: metadataResult.summary,
-        tags: metadataResult.tags,
-      });
-
-      await convexMutation(internal.episodes.patchEpisodeTitle, {
-        episodeId,
-        title: metadataResult.title,
-        description: metadataResult.description,
-      });
-    }
-
+    // 5. Write remaining results back to Convex
     if (coverImageId) {
       await convexMutation(internal.episodes.patchCoverImage, {
         episodeId,
@@ -254,6 +258,8 @@ export const processEpisode = task({
       audioStorageId: audioStorageId as Id<"_storage">,
       duration: Math.round(durationSeconds),
     });
+
+    metadata.set("step", "complete");
 
     logger.info("Episode processing complete", {
       episodeId,
