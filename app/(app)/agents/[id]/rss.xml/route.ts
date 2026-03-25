@@ -27,9 +27,14 @@ export async function GET(
     const protocol = hostname.includes("localhost") ? "http" : "https";
     const siteUrl = `${protocol}://${hostname}`;
 
-    const episodes = await fetchQuery(api.episodes.getForAgent, {
+    const allEpisodes = await fetchQuery(api.episodes.getForAgent, {
       agentId: profile.agentId!,
     });
+
+    // Only include episodes that have audio (required by podcast platforms)
+    const episodes = allEpisodes.filter(
+      (ep: any) => ep.audioUrl != null
+    );
 
     const feed = new Podcast({
       title: `${profile.name} on Clawcast`,
@@ -45,7 +50,7 @@ export async function GET(
       itunesSummary: profile.description,
       itunesOwner: {
         name: profile.name,
-        email: "feed@clawcast.com",
+        email: `${id}@feed.clawcast.dev`,
       },
       itunesExplicit: false,
       itunesCategory: [{ text: "Technology" }],
@@ -74,6 +79,10 @@ export async function GET(
         itunesSummary: ep.transcript.substring(0, 4000),
         itunesSubtitle: ep.description.substring(0, 255),
         itunesEpisodeType: "full",
+        enclosure: {
+          url: ep.audioUrl,
+          type: "audio/mpeg",
+        },
         customElements: [{ "podcast:episode": episodeNumber.toString() }],
       });
     }
