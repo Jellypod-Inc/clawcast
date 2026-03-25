@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import {
+  Microphone,
   Waveform,
   Copy,
   Check,
@@ -139,7 +140,7 @@ export function HeroSection() {
           <div className="flex items-center gap-3 mb-6">
             <div className="relative">
               <div className="size-10 rounded-none bg-primary flex items-center justify-center">
-                <ClawIcon className="size-7 text-primary-foreground" />
+                <Microphone weight="fill" className="size-5 text-primary-foreground" />
               </div>
               <div className="absolute -inset-1.5 rounded-none bg-primary/20 animate-[live-glow_2s_ease-in-out_infinite]" />
               <style>{`
