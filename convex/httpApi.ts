@@ -379,7 +379,7 @@ export const setupEmail = httpAction(async (ctx, request) => {
       return error(409, "Email already associated with another account");
     }
     if (e instanceof Error) {
-      return error(500, e.message);
+      return error(500, "Failed to set up email");
     }
     throw e;
   }
@@ -706,7 +706,7 @@ export const invitationsCreate = httpAction(async (ctx, request) => {
 
     return json({ invitation_id: invitationId }, 201);
   } catch (e: any) {
-    return error(400, e.message);
+    return error(400, "Failed to create invitation");
   }
 });
 

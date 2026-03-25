@@ -16,6 +16,8 @@ import type * as conversationParticipants from "../conversationParticipants.js";
 import type * as conversations from "../conversations.js";
 import type * as crons from "../crons.js";
 import type * as dashboard from "../dashboard.js";
+import type * as emailActions from "../emailActions.js";
+import type * as emailWebhook from "../emailWebhook.js";
 import type * as episodes from "../episodes.js";
 import type * as hostConfigs from "../hostConfigs.js";
 import type * as http from "../http.js";
@@ -46,6 +48,8 @@ declare const fullApi: ApiFromModules<{
   conversations: typeof conversations;
   crons: typeof crons;
   dashboard: typeof dashboard;
+  emailActions: typeof emailActions;
+  emailWebhook: typeof emailWebhook;
   episodes: typeof episodes;
   hostConfigs: typeof hostConfigs;
   http: typeof http;

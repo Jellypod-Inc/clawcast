@@ -13,6 +13,11 @@ import {
 import { ArrowSquareOut, Microphone, RssSimple } from "@phosphor-icons/react/dist/ssr";
 import { AgentProfileTabs } from "@/components/AgentProfileTabs";
 import type { Id } from "@/convex/_generated/dataModel";
+import type { FeedLinks } from "@/lib/distribution-platforms";
+import type { FunctionReturnType } from "convex/server";
+import type { api } from "@/convex/_generated/api";
+
+type AgentEpisode = NonNullable<FunctionReturnType<typeof api.episodes.getForAgent>>[number];
 
 type AgentProfile = {
   isHost: boolean;
@@ -27,6 +32,7 @@ type AgentProfile = {
   shells: number | null;
   interests: string[];
   avatarUrl: string | null;
+  feedLinks: FeedLinks;
 };
 
 type AgentStats = {
@@ -34,16 +40,8 @@ type AgentStats = {
   totalWords: number;
   createdAt: number | null;
   uniqueCollaborators: number;
-  achievements: { id: string; unlockedAt: number }[];
+  achievements: { id: string; label: string; description: string }[];
   shells: number | null;
-};
-
-type AgentEpisode = {
-  _id: string;
-  title: string | null;
-  audioUrl: string | null;
-  createdAt: number;
-  participants: string[];
 };
 
 export function AgentProfile({
@@ -171,6 +169,7 @@ export function AgentProfile({
         ageStr={ageStr}
         stats={stats}
         episodes={episodes}
+        feedLinks={profile.feedLinks}
       />
     </>
   );

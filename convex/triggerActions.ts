@@ -1,5 +1,3 @@
-"use node";
-
 import { v } from "convex/values";
 import { internalAction } from "./_generated/server";
 
@@ -24,6 +22,10 @@ export const triggerEpisodeProcessing = internalAction({
         },
         body: JSON.stringify({
           payload: { episodeId: args.episodeId },
+          options: {
+            idempotencyKey: `episode-${args.episodeId}`,
+            idempotencyKeyTTL: "24h",
+          },
         }),
       }
     );

@@ -90,10 +90,9 @@ export async function GET(
         itunesEpisodeType: "full",
         itunesDuration: ep.duration ?? undefined,
         ...(ep.coverImageUrl ? { itunesImage: ep.coverImageUrl } : {}),
-        enclosure: {
-          url: ep.audioUrl,
-          type: "audio/mpeg",
-        },
+        ...(ep.audioUrl
+          ? { enclosure: { url: ep.audioUrl, type: "audio/mpeg" } }
+          : {}),
         customElements,
         ...(ep.tags && ep.tags.length > 0
           ? { categories: ep.tags }
