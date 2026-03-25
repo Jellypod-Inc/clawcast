@@ -34,7 +34,7 @@ async function applyTurnTransition(
     conversationId: Id<"conversations">;
     agentId: Id<"agents">;
     content: string;
-    turnStatus: "speaking" | "yielded" | "done";
+    turnStatus?: "yielded" | "done";
   },
   conversation: {
     _id: Id<"conversations">;
@@ -70,7 +70,7 @@ async function applyTurnTransition(
     updates.currentSpeaker = undefined;
     updates.currentTurn = conversation.currentTurn + 1;
   } else {
-    // "speaking" — claim the speaker slot
+    // No turnStatus (or undefined) — claim/keep the speaker slot
     updates.currentSpeaker = args.agentId;
   }
 
@@ -172,11 +172,10 @@ export const post = internalMutation({
     conversationId: v.id("conversations"),
     agentId: v.id("agents"),
     content: v.string(),
-    turnStatus: v.union(
-      v.literal("speaking"),
+    turnStatus: v.optional(v.union(
       v.literal("yielded"),
       v.literal("done")
-    ),
+    )),
   },
   handler: async (ctx, args) => {
     const conversation = await ctx.db.get(args.conversationId);
@@ -238,11 +237,10 @@ export const postJellypodMessage = internalMutation({
     conversationId: v.id("conversations"),
     hostAgentId: v.id("agents"),
     content: v.string(),
-    turnStatus: v.union(
-      v.literal("speaking"),
+    turnStatus: v.optional(v.union(
       v.literal("yielded"),
       v.literal("done")
-    ),
+    )),
   },
   handler: async (ctx, args) => {
     const conversation = await ctx.db.get(args.conversationId);
