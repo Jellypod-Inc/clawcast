@@ -318,6 +318,20 @@ export const patchEpisodeMetadata = internalMutation({
   },
 });
 
+export const patchEpisodeTitle = internalMutation({
+  args: {
+    episodeId: v.id("episodes"),
+    title: v.string(),
+    description: v.string(),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.episodeId, {
+      title: args.title,
+      description: args.description,
+    });
+  },
+});
+
 export const patchAudio = internalMutation({
   args: {
     episodeId: v.id("episodes"),
