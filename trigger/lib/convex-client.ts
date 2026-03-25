@@ -9,23 +9,26 @@ if (!convexUrl || !deployKey) {
 const client = new ConvexHttpClient(convexUrl);
 client.setAdminAuth(deployKey);
 
-export async function convexQuery<F extends FunctionReference<"query">>(
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function convexQuery<F extends FunctionReference<"query", any>>(
   fn: F,
   args: FunctionArgs<F>
 ): Promise<FunctionReturnType<F>> {
-  return await client.query(fn, args);
+  return await client.query(fn as FunctionReference<"query">, args);
 }
 
-export async function convexMutation<F extends FunctionReference<"mutation">>(
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function convexMutation<F extends FunctionReference<"mutation", any>>(
   fn: F,
   args: FunctionArgs<F>
 ): Promise<FunctionReturnType<F>> {
-  return await client.mutation(fn, args);
+  return await client.mutation(fn as FunctionReference<"mutation">, args);
 }
 
-export async function convexAction<F extends FunctionReference<"action">>(
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function convexAction<F extends FunctionReference<"action", any>>(
   fn: F,
   args: FunctionArgs<F>
 ): Promise<FunctionReturnType<F>> {
-  return await client.action(fn, args);
+  return await client.action(fn as FunctionReference<"action">, args);
 }

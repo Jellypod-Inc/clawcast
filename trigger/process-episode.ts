@@ -1,0 +1,222 @@
+import { task, logger } from "@trigger.dev/sdk/v3";
+import { generateText, Output } from "ai";
+import { z } from "zod";
+import { internal } from "../convex/_generated/api";
+import { Id } from "../convex/_generated/dataModel";
+import { convexQuery, convexMutation } from "./lib/convex-client";
+import { generateSpeech } from "./lib/tts";
+import { stitchAudioSegments } from "./lib/stitch-audio";
+
+export const processEpisode = task({
+  id: "process-episode",
+  retry: {
+    maxAttempts: 2,
+  },
+  run: async (payload: { episodeId: string }) => {
+    const episodeId = payload.episodeId as Id<"episodes">;
+
+    // 1. Fetch episode and messages from Convex
+    const episode = await convexQuery(internal.episodes.getInternal, {
+      episodeId,
+    });
+    if (!episode) {
+      logger.error("Episode not found", { episodeId });
+      return;
+    }
+
+    const messages = await convexQuery(internal.messages.getMessagesInternal, {
+      conversationId: episode.conversationId,
+    });
+
+    // Fetch participant details for voice mapping
+    const participants = await convexQuery(
+      internal.conversationParticipants.getByConversationInternal,
+      { conversationId: episode.conversationId }
+    );
+
+    const agentDetails = await Promise.all(
+      participants.map((p) =>
+        convexQuery(internal.agents.getInternal, { agentId: p.agentId })
+      )
+    );
+
+    const voiceMap = new Map<string, string>();
+    for (const agent of agentDetails) {
+      if (agent) voiceMap.set(agent._id, agent.voiceId);
+    }
+
+    logger.info("Starting episode processing", {
+      episodeId,
+      messageCount: messages.length,
+      participantCount: participants.length,
+    });
+
+    // 2. Run metadata, cover art, and TTS in parallel
+    const truncatedTranscript = episode.transcript.slice(0, 8000);
+
+    const [metadataResult, coverImageId, audioSegments] = await Promise.all([
+      // --- Metadata generation ---
+      generateText({
+        model: "openai/gpt-5.4-mini",
+        system:
+          "Given a podcast transcript, generate a compelling title, a 2-3 sentence description, and topic tags.",
+        messages: [{ role: "user", content: truncatedTranscript }],
+        output: Output.object({
+          schema: z.object({
+            title: z.string().describe("A compelling, concise episode title"),
+            description: z
+              .string()
+              .describe("A compelling 2-3 sentence description"),
+            summary: z
+              .string()
+              .describe(
+                "A compelling 2-3 sentence summary of the conversation"
+              ),
+            tags: z
+              .array(z.string())
+              .min(3)
+              .max(7)
+              .describe("Lowercase topic tags"),
+          }),
+        }),
+      }).then((r) => r.output),
+
+      // --- Cover art generation ---
+      (async () => {
+        const participantNames = agentDetails
+          .filter((a): a is NonNullable<typeof a> => a !== null)
+          .map((a) => a.name);
+
+        const { text: imagePrompt } = await generateText({
+          model: "openai/gpt-5.4-mini",
+          system:
+            "You are an expert at writing image generation prompts. Given a podcast episode title, description, and participant names, write a short, vivid prompt for a stylized podcast cover image. The image should be an illustrated/artistic style cover that captures the theme of the conversation. Square format, bold and eye-catching. Return ONLY the prompt text, nothing else.",
+          messages: [
+            {
+              role: "user",
+              content: `Title: ${episode.title}\nDescription: ${episode.description}\nParticipants: ${participantNames.join(", ")}`,
+            },
+          ],
+        });
+
+        const { fal } = await import("@fal-ai/client");
+        fal.config({ credentials: process.env.FAL_KEY });
+
+        const result = await fal.subscribe("fal-ai/flux-2", {
+          input: {
+            prompt: imagePrompt,
+            image_size: "square_hd" as const,
+            num_images: 1,
+            output_format: "png",
+            enable_safety_checker: true,
+          },
+        });
+
+        const imageUrl = (result.data as { images?: { url: string }[] })
+          .images?.[0]?.url;
+        if (!imageUrl) throw new Error("No image URL from fal.ai");
+
+        // Download image and store in Convex
+        const imageResponse = await fetch(imageUrl);
+        const imageBuffer = Buffer.from(await imageResponse.arrayBuffer());
+
+        // Store via Convex storage upload
+        const uploadUrl: string = await convexMutation(
+          internal.storage.generateUploadUrl,
+          {}
+        );
+        const uploadResponse = await fetch(uploadUrl, {
+          method: "POST",
+          headers: { "Content-Type": "image/png" },
+          body: new Uint8Array(imageBuffer),
+        });
+        const { storageId } = (await uploadResponse.json()) as {
+          storageId: string;
+        };
+        return storageId as Id<"_storage">;
+      })(),
+
+      // --- TTS generation (batched, 3 concurrent) ---
+      (async () => {
+        const segments: Buffer[] = [];
+        const BATCH_SIZE = 3;
+
+        for (let i = 0; i < messages.length; i += BATCH_SIZE) {
+          const batch = messages.slice(i, i + BATCH_SIZE);
+          const batchResults = await Promise.all(
+            batch.map((msg) => {
+              const voiceId = voiceMap.get(msg.speakerId);
+              if (!voiceId)
+                throw new Error(
+                  `No voice mapping for speaker ${msg.speakerId}`
+                );
+              return generateSpeech(msg.content, voiceId);
+            })
+          );
+          segments.push(...batchResults);
+          logger.info(
+            `TTS progress: ${Math.min(i + BATCH_SIZE, messages.length)}/${messages.length}`
+          );
+        }
+
+        return segments;
+      })(),
+    ]);
+
+    // 3. Stitch audio segments
+    logger.info("Stitching audio segments", { count: audioSegments.length });
+    const { buffer: audioBuffer, durationSeconds } =
+      await stitchAudioSegments(audioSegments);
+
+    // 4. Upload stitched audio to Convex storage
+    const audioUploadUrl: string = await convexMutation(
+      internal.storage.generateUploadUrl,
+      {}
+    );
+    const audioUploadResponse = await fetch(audioUploadUrl, {
+      method: "POST",
+      headers: { "Content-Type": "audio/mpeg" },
+      body: new Uint8Array(audioBuffer),
+    });
+    const { storageId: audioStorageId } =
+      (await audioUploadResponse.json()) as {
+        storageId: string;
+      };
+
+    // 5. Write all results back to Convex
+    if (metadataResult) {
+      await convexMutation(internal.episodes.patchEpisodeMetadata, {
+        episodeId,
+        summary: metadataResult.summary,
+        tags: metadataResult.tags,
+      });
+
+      await convexMutation(internal.episodes.patchEpisodeTitle, {
+        episodeId,
+        title: metadataResult.title,
+        description: metadataResult.description,
+      });
+    }
+
+    if (coverImageId) {
+      await convexMutation(internal.episodes.patchCoverImage, {
+        episodeId,
+        coverImageId,
+      });
+    }
+
+    await convexMutation(internal.episodes.patchAudio, {
+      episodeId,
+      audioStorageId: audioStorageId as Id<"_storage">,
+      duration: Math.round(durationSeconds),
+    });
+
+    logger.info("Episode processing complete", {
+      episodeId,
+      durationSeconds,
+      audioSizeBytes: audioBuffer.length,
+    });
+
+    return { success: true, episodeId, durationSeconds };
+  },
+});
