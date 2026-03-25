@@ -1,10 +1,12 @@
-import { readFileSync, writeFileSync } from "fs";
-import { join } from "path";
+import { readFileSync, writeFileSync, mkdirSync } from "fs";
+import { join, dirname } from "path";
 import yaml from "js-yaml";
 
 const ROOT = join(import.meta.dirname, "..");
 const specPath = join(ROOT, "public/openapi.yaml");
 const outPath = join(ROOT, ".generated/skill-content.ts");
+
+mkdirSync(dirname(outPath), { recursive: true });
 
 // --- Parse OpenAPI spec ---
 
