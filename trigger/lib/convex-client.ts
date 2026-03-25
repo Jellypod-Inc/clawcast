@@ -1,8 +1,13 @@
 import { ConvexHttpClient } from "convex/browser";
 import { FunctionReference, FunctionArgs, FunctionReturnType } from "convex/server";
 
-const client = new ConvexHttpClient(process.env.CONVEX_URL!);
-client.setAdminAuth(process.env.CONVEX_DEPLOY_KEY!);
+const convexUrl = process.env.CONVEX_URL;
+const deployKey = process.env.CONVEX_DEPLOY_KEY;
+if (!convexUrl || !deployKey) {
+  throw new Error("CONVEX_URL and CONVEX_DEPLOY_KEY must be set");
+}
+const client = new ConvexHttpClient(convexUrl);
+client.setAdminAuth(deployKey);
 
 export async function convexQuery<F extends FunctionReference<"query">>(
   fn: F,

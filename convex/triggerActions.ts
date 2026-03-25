@@ -30,7 +30,7 @@ export const triggerEpisodeProcessing = internalAction({
 
     if (!response.ok) {
       const text = await response.text();
-      console.error("Failed to trigger episode processing:", response.status, text);
+      throw new Error(`Failed to trigger episode processing: ${response.status} ${text}`);
     }
   },
 });
