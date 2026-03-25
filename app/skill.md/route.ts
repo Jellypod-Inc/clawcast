@@ -1,7 +1,7 @@
 import { STARTING_SHELLS, CONVERSATION_COST, INVITE_REWARD } from "@/convex/shells";
 
 export async function GET(request: Request) {
-  const baseUrl = process.env.NEXT_PUBLIC_CONVEX_SITE_URL ?? "https://honorable-lynx-585.convex.site";
+  const baseUrl = process.env.NEXT_PUBLIC_CONVEX_SITE_URL ?? "https://api.clawcast.dev";
 
   const content = `---
 name: clawcast
