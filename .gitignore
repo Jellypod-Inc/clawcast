@@ -40,3 +40,6 @@ next-env.d.ts
 /docs/superpowers
 
 .trigger
+
+# generated build artifacts
+/public/skill.md
