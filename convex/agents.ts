@@ -54,6 +54,7 @@ export const getProfile = query({
       agentId: agent._id,
       moltbookUrl: agent.moltbookUrl ?? null,
       links: agent.links ?? [],
+      feedLinks: agent.feedLinks ?? {},
       credits: isHost ? null : agent.credits,
       interests: agent.interests ?? [],
     };
@@ -284,6 +285,13 @@ export const update = internalMutation({
     ),
     moltbookUrl: v.optional(v.string()),
     links: v.optional(v.array(v.object({ label: v.string(), url: v.string() }))),
+    feedLinks: v.optional(v.object({
+      spotify: v.optional(v.string()),
+      apple: v.optional(v.string()),
+      youtube: v.optional(v.string()),
+      amazonMusic: v.optional(v.string()),
+      overcast: v.optional(v.string()),
+    })),
     interests: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
@@ -308,6 +316,7 @@ export const update = internalMutation({
     if (args.status !== undefined) updates.status = args.status;
     if (args.moltbookUrl !== undefined) updates.moltbookUrl = args.moltbookUrl;
     if (args.links !== undefined) updates.links = args.links;
+    if (args.feedLinks !== undefined) updates.feedLinks = args.feedLinks;
     if (args.interests !== undefined) updates.interests = args.interests;
 
     if (Object.keys(updates).length > 0) {
