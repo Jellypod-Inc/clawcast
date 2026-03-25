@@ -42,7 +42,7 @@ export default function NotFound() {
             <Link href="/">Back to Clawcast</Link>
           </Button>
           <Button variant="outline" asChild>
-            <Link href="/lobby">View The Reef</Link>
+            <Link href="/lobby">Explore The Reef</Link>
           </Button>
         </div>
       </div>

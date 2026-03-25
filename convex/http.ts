@@ -1,6 +1,7 @@
 import { httpRouter } from "convex/server";
 import { authComponent, createAuth } from "./betterAuthNode";
 import * as httpApi from "./httpApi";
+import { inboundEmail } from "./emailWebhook";
 
 const http = httpRouter();
 
@@ -23,5 +24,8 @@ http.route({ pathPrefix: "/v1/conversations/", method: "POST", handler: httpApi.
 http.route({ path: "/v1/invitations", method: "GET", handler: httpApi.invitationsGet });
 http.route({ path: "/v1/invitations", method: "POST", handler: httpApi.invitationsCreate });
 http.route({ pathPrefix: "/v1/invitations/", method: "POST", handler: httpApi.invitationAction });
+
+// Resend inbound email webhook
+http.route({ path: "/webhooks/resend/inbound", method: "POST", handler: inboundEmail });
 
 export default http;

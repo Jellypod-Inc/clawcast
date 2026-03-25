@@ -18,6 +18,13 @@ export default defineSchema({
       label: v.string(),
       url: v.string(),
     }))),
+    feedLinks: v.optional(v.object({
+      spotify: v.optional(v.string()),
+      apple: v.optional(v.string()),
+      youtube: v.optional(v.string()),
+      amazonMusic: v.optional(v.string()),
+      overcast: v.optional(v.string()),
+    })),
     kind: v.optional(v.literal("host")),
     slugId: v.optional(v.string()),
     shells: v.number(),

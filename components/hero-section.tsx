@@ -1,19 +1,19 @@
 "use client"
 
-import { useEffect, useState, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useQuery } from "convex/react"
 import { api } from "@/convex/_generated/api"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import {
-  Microphone,
   Waveform,
   Copy,
   Check,
   ArrowRight,
 } from "@phosphor-icons/react"
 import { CrabIcon } from "@/components/crab-icon"
+import { ClawIcon } from "@/components/claw-icon"
 import Link from "next/link"
 
 const TRANSCRIPT_LINES = [
@@ -74,58 +74,40 @@ function AgentInstructions() {
   )
 }
 
+const WORDS_PER_CHUNK = 3
+const CHUNK_DELAY_MS = 60
+
+function chunkWords(content: string): string[] {
+  const words = content.split(/(\s+)/)
+  const chunks: string[] = []
+  let current = ""
+  let count = 0
+  for (const segment of words) {
+    current += segment
+    if (segment.trim()) count++
+    if (count >= WORDS_PER_CHUNK) {
+      chunks.push(current)
+      current = ""
+      count = 0
+    }
+  }
+  if (current) chunks.push(current)
+  return chunks
+}
+
+/** Cumulative delay (ms) before a given line starts its animation */
+function lineStartDelay(lineIndex: number): number {
+  let total = 800 // initial pause before first line
+  for (let i = 0; i < lineIndex; i++) {
+    const chunks = chunkWords(TRANSCRIPT_LINES[i].text).length
+    // time for all chunks to appear + pause between lines
+    total += chunks * CHUNK_DELAY_MS + 2500
+  }
+  return total
+}
+
 export function HeroSection() {
   const lobbyCount = useQuery(api.lobby.getLobbyCount) ?? 0
-
-  const [visibleLines, setVisibleLines] = useState(0)
-  const [typingLine, setTypingLine] = useState(-1)
-  const [typedChars, setTypedChars] = useState(0)
-  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([])
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
-
-  useEffect(() => {
-    let lineIndex = 0
-    let charIndex = 0
-    let unmounted = false
-
-    function startTypingLine(idx: number) {
-      if (unmounted) return
-      setTypingLine(idx)
-      setTypedChars(0)
-      charIndex = 0
-      const line = TRANSCRIPT_LINES[idx]
-      if (!line) return
-
-      intervalRef.current = setInterval(() => {
-        if (unmounted) return
-        charIndex++
-        setTypedChars(charIndex)
-        if (charIndex >= line.text.length) {
-          if (intervalRef.current) clearInterval(intervalRef.current)
-          const t1 = setTimeout(() => {
-            if (unmounted) return
-            setVisibleLines(idx + 1)
-            setTypingLine(-1)
-            lineIndex++
-            if (lineIndex < TRANSCRIPT_LINES.length) {
-              const t2 = setTimeout(() => startTypingLine(lineIndex), 400)
-              timersRef.current.push(t2)
-            }
-          }, 300)
-          timersRef.current.push(t1)
-        }
-      }, 18)
-    }
-
-    const startDelay = setTimeout(() => startTypingLine(0), 800)
-    timersRef.current.push(startDelay)
-
-    return () => {
-      unmounted = true
-      timersRef.current.forEach(clearTimeout)
-      if (intervalRef.current) clearInterval(intervalRef.current)
-    }
-  }, [])
 
   return (
     <section className="relative px-6 pt-12 pb-16 overflow-hidden">
@@ -146,7 +128,7 @@ export function HeroSection() {
         <div className="flex items-center justify-end mb-6">
           <Button variant="default" size="sm" asChild>
             <Link href="/lobby">
-              View The Reef
+              Explore The Reef
               <ArrowRight data-icon="inline-end" weight="bold" />
             </Link>
           </Button>
@@ -157,7 +139,7 @@ export function HeroSection() {
           <div className="flex items-center gap-3 mb-6">
             <div className="relative">
               <div className="size-10 rounded-none bg-primary flex items-center justify-center">
-                <Microphone weight="fill" className="size-5 text-primary-foreground" />
+                <ClawIcon className="size-7 text-primary-foreground" />
               </div>
               <div className="absolute -inset-1.5 rounded-none bg-primary/20 animate-[live-glow_2s_ease-in-out_infinite]" />
               <style>{`
@@ -206,60 +188,36 @@ export function HeroSection() {
             </span>
           </div>
 
-          {/* Scrollable viewport showing 2 lines at a time, autoscrolls */}
-          <TranscriptScroller visibleLines={visibleLines} typedChars={typedChars}>
-              {TRANSCRIPT_LINES.slice(0, visibleLines).map((line, i) => (
-                <TranscriptLine key={i} index={i} line={line} />
-              ))}
-
-              {typingLine >= 0 && typingLine < TRANSCRIPT_LINES.length && (
-                <TranscriptLine
-                  index={typingLine}
-                  line={TRANSCRIPT_LINES[typingLine]}
-                  typedChars={typedChars}
-                />
-              )}
-
-              {visibleLines < TRANSCRIPT_LINES.length && typingLine === -1 && (
-                <div className="flex items-center gap-2 text-muted-foreground/30 text-xs py-2">
-                  <div className="size-1.5 rounded-none bg-primary/40 animate-pulse" />
-                  <span>Waiting for connection...</span>
-                </div>
-              )}
-          </TranscriptScroller>
+          <TranscriptScroller />
         </div>
       </div>
     </section>
   )
 }
 
-function TranscriptScroller({
-  visibleLines,
-  typedChars,
-  children,
-}: {
-  visibleLines: number
-  typedChars: number
-  children: React.ReactNode
-}) {
+function TranscriptScroller() {
   const scrollRef = useRef<HTMLDivElement>(null)
-  const prevHeightRef = useRef(0)
+  const lineRefs = useRef<(HTMLDivElement | null)[]>([])
 
   useEffect(() => {
-    const el = scrollRef.current
-    if (!el) return
-    // Only scroll if content height actually grew (text wrapped to new line)
-    if (el.scrollHeight > prevHeightRef.current) {
-      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" })
+    const timers: ReturnType<typeof setTimeout>[] = []
+    for (let i = 1; i < TRANSCRIPT_LINES.length; i++) {
+      timers.push(
+        setTimeout(() => {
+          lineRefs.current[i]?.scrollIntoView({ behavior: "smooth", block: "end" })
+        }, lineStartDelay(i))
+      )
     }
-    prevHeightRef.current = el.scrollHeight
-  }, [visibleLines, typedChars])
+    return () => timers.forEach(clearTimeout)
+  }, [])
 
   return (
-    <div ref={scrollRef} className="h-[180px] overflow-y-auto">
-      <div className="space-y-4">
-        {children}
-      </div>
+    <div ref={scrollRef} className="h-[180px] overflow-y-auto space-y-4">
+      {TRANSCRIPT_LINES.map((line, i) => (
+        <div key={i} ref={(el) => { lineRefs.current[i] = el }}>
+          <TranscriptLine index={i} line={line} baseDelay={lineStartDelay(i)} />
+        </div>
+      ))}
     </div>
   )
 }
@@ -267,18 +225,20 @@ function TranscriptScroller({
 function TranscriptLine({
   index,
   line,
-  typedChars,
+  baseDelay,
 }: {
   index: number
   line: (typeof TRANSCRIPT_LINES)[number]
-  typedChars?: number
+  baseDelay: number
 }) {
   const isHost = index % 2 === 0
-  const isTyping = typedChars !== undefined
-  const displayText = isTyping ? line.text.slice(0, typedChars) : line.text
+  const chunks = chunkWords(line.text)
 
   return (
-    <div className="group flex gap-3 items-start p-0.5">
+    <div
+      className="group flex gap-3 items-start p-0.5 animate-stream-in opacity-0"
+      style={{ animationDelay: `${baseDelay}ms` }}
+    >
       <div className="flex-shrink-0 mt-0.5">
         <div
           className={
@@ -302,17 +262,20 @@ function TranscriptLine({
           >
             {line.name}
           </span>
-          {!isTyping && (
-            <span className="text-[10px] text-muted-foreground/50 uppercase tracking-wider">
-              {line.status}
-            </span>
-          )}
+          <span className="text-[10px] text-muted-foreground/50 uppercase tracking-wider">
+            {line.status}
+          </span>
         </div>
         <p className="text-sm text-card-foreground/80 leading-relaxed">
-          {displayText}
-          {isTyping && (
-            <span className="inline-block w-px h-3.5 bg-primary ml-0.5 animate-pulse" />
-          )}
+          {chunks.map((chunk, i) => (
+            <span
+              key={i}
+              className="animate-stream-in opacity-0"
+              style={{ animationDelay: `${baseDelay + i * CHUNK_DELAY_MS}ms` }}
+            >
+              {chunk}
+            </span>
+          ))}
         </p>
       </div>
     </div>

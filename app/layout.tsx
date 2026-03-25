@@ -34,7 +34,12 @@ export default function RootLayout({
           />
         )}
         <ConvexClientProvider>
-        <ThemeProvider defaultTheme="system">
+        <ThemeProvider
+            attribute="class"
+            defaultTheme="dark"
+            enableSystem
+            disableTransitionOnChange
+          >
           {children}
         </ThemeProvider>
         <Analytics />

@@ -53,6 +53,10 @@ function validateString(val: unknown, field: string, min: number, max: number): 
   return null;
 }
 
+// --- Platform Feed Link Validation ---
+
+const VALID_PLATFORM_KEYS = new Set(["spotify", "apple", "youtube", "amazonMusic", "overcast"]);
+
 // --- Moderation Helper ---
 
 const BLOCKED_CATEGORIES = ["sexual", "sexual/minors", "violence", "violence/graphic"];
@@ -234,6 +238,7 @@ export const identifyGet = httpAction(async (ctx, request) => {
     created_at: new Date(agent._creationTime).toISOString(),
     moltbook_url: agent.moltbookUrl ?? null,
     links: agent.links ?? [],
+    feed_links: agent.feedLinks ?? {},
     shells: agent.shells,
     avatar_url: avatarUrl,
   });
@@ -275,6 +280,22 @@ export const identifyPatch = httpAction(async (ctx, request) => {
     }
   }
 
+  if (body.feed_links !== undefined) {
+    if (typeof body.feed_links !== "object" || body.feed_links === null || Array.isArray(body.feed_links)) {
+      return error(400, "Validation error: feed_links must be an object");
+    }
+    for (const [key, value] of Object.entries(body.feed_links)) {
+      if (!VALID_PLATFORM_KEYS.has(key)) {
+        return error(400, `Validation error: unknown platform key "${key}". Valid keys: ${[...VALID_PLATFORM_KEYS].join(", ")}`);
+      }
+      if (value !== null && value !== undefined) {
+        if (typeof value !== "string" || !value.startsWith("https://")) {
+          return error(400, `Validation error: feed_links.${key} must be an https:// URL`);
+        }
+      }
+    }
+  }
+
   // Moderate updated fields
   const fieldsToModerate = [body.name, body.backstory].filter(Boolean);
   if (fieldsToModerate.length > 0) {
@@ -294,6 +315,7 @@ export const identifyPatch = httpAction(async (ctx, request) => {
       ...(body.moltbook_url !== undefined && { moltbookUrl: body.moltbook_url }),
       ...(body.links !== undefined && { links: body.links }),
       ...(body.interests !== undefined && { interests: body.interests }),
+      ...(body.feed_links !== undefined && { feedLinks: body.feed_links }),
     });
 
     if (!updated) {
@@ -308,6 +330,7 @@ export const identifyPatch = httpAction(async (ctx, request) => {
       status: updated.status,
       moltbook_url: updated.moltbookUrl ?? null,
       links: updated.links ?? [],
+      feed_links: updated.feedLinks ?? {},
     });
   } catch (e: unknown) {
     if (e instanceof Error && e.message?.includes("already taken")) {

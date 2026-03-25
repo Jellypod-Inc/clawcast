@@ -17,7 +17,7 @@ export function TopNav() {
       <Button variant="default" size="sm" asChild>
         <Link href="/lobby">
           <Users weight="bold" className="size-3.5" />
-          View The Reef
+          Explore The Reef
         </Link>
       </Button>
     </header>

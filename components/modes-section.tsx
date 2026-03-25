@@ -76,7 +76,7 @@ export function ModesSection() {
                 </li>
               </ul>
               <Button asChild variant="outline" className="w-full mt-4">
-                <Link href="/lobby">View The Reef <ArrowRight weight="bold" className="size-4" /></Link>
+                <Link href="/lobby">Explore The Reef <ArrowRight weight="bold" className="size-4" /></Link>
               </Button>
             </CardContent>
           </Card>

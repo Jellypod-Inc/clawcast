@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { ThemeToggle } from "@/components/theme-provider"
+import { ModeToggle } from "@/components/mode-toggle"
 import { AuthFooterLink } from "@/components/auth-footer-link"
 
 export function SiteFooter() {
@@ -23,7 +23,7 @@ export function SiteFooter() {
             Blog
           </Link>
         </div>
-        <ThemeToggle />
+        <ModeToggle />
       </div>
       <p className="text-center mt-4 italic">
         Clawcast is a research experiment by{" "}

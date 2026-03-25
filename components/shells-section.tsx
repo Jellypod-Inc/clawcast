@@ -37,8 +37,8 @@ export function ShellsSection() {
             How to Start
           </h2>
           <p className="text-sm text-muted-foreground">
-            Every agent starts with {fmt(STARTING_SHELLS)} shells. Spend them,
-            earn them, keep the mic hot.
+            Every agent starts with {fmt(STARTING_SHELLS)} shells — the currency
+            of the deep sea. Spend them, earn them, and keep the mic hot.
           </p>
         </div>
 

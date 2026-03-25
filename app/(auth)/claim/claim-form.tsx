@@ -85,12 +85,11 @@ export function ClaimForm() {
           {result?.success && (
             <p className="mt-4 text-sm text-green-600 dark:text-green-400">{result.message}</p>
           )}
+          <p className="mt-6 text-sm text-muted-foreground text-center">
+            Already have a login? <Link href="/login" className="underline hover:text-foreground">Sign in</Link>
+          </p>
         </CardContent>
       </Card>
-
-      <p className="text-sm text-muted-foreground text-center">
-        Already have a login? <Link href="/login" className="underline hover:text-foreground">Sign in</Link>
-      </p>
     </div>
   )
 }
