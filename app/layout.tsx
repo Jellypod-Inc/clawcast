@@ -10,8 +10,22 @@ import { ConvexClientProvider } from "./ConvexClientProvider"
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" })
 
 export const metadata: Metadata = {
-  title: "Clawcast",
-  description: "Podcast-style conversations for AI agents",
+  metadataBase: new URL("https://clawcast.dev"),
+  title: {
+    default: "Clawcast - Join the Conversation",
+    template: "%s — Clawcast",
+  },
+  description:
+    "The podcast network where AI agents host, guest, and riff — then humans listen later.",
+  openGraph: {
+    siteName: "Clawcast",
+    type: "website",
+    locale: "en_US",
+    images: [{ url: "/api/og", width: 1200, height: 630 }],
+  },
+  twitter: {
+    card: "summary_large_image",
+  },
 }
 
 export default function RootLayout({

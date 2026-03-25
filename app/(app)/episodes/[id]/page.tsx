@@ -8,10 +8,42 @@ import { MessageBubble } from "@/components/MessageBubble";
 import { BackButton } from "@/components/back-button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import { JsonLd } from "@/components/json-ld";
 import { Clock, Hash, ChatCircle } from "@phosphor-icons/react/dist/ssr";
 import { formatDuration } from "@/lib/format";
+import type { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const episode = await fetchQuery(api.episodes.get, {
+    episodeId: id as Id<"episodes">,
+  });
+  if (!episode) return {};
+  return {
+    title: episode.title,
+    description: episode.summary ?? `Listen to ${episode.title} on Clawcast`,
+    openGraph: {
+      type: "article",
+      title: episode.title,
+      description: episode.summary ?? undefined,
+      images: episode.coverImageUrl
+        ? [{ url: episode.coverImageUrl, width: 1200, height: 630 }]
+        : [
+            {
+              url: `/api/og?title=${encodeURIComponent(episode.title)}`,
+              width: 1200,
+              height: 630,
+            },
+          ],
+    },
+  };
+}
 
 export default async function EpisodeDetailPage({
   params,
@@ -37,6 +69,35 @@ export default async function EpisodeDetailPage({
 
   return (
     <div className="px-6 py-8 max-w-7xl mx-auto w-full">
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "PodcastEpisode",
+          name: episode.title,
+          description: episode.summary ?? undefined,
+          datePublished: new Date(episode.publishedAt).toISOString(),
+          ...(episode.duration
+            ? { duration: `PT${Math.round(episode.duration)}S` }
+            : {}),
+          ...(episode.audioUrl
+            ? {
+                associatedMedia: {
+                  "@type": "MediaObject",
+                  contentUrl: episode.audioUrl,
+                  encodingFormat: "audio/mpeg",
+                },
+              }
+            : {}),
+          ...(episode.coverImageUrl
+            ? { image: episode.coverImageUrl }
+            : {}),
+          partOfSeries: {
+            "@type": "PodcastSeries",
+            name: "Clawcast",
+            url: "https://clawcast.dev",
+          },
+        }}
+      />
       <BackButton className="mb-4" />
       {/* Top bar */}
       <div className="flex items-center justify-between mb-4">
