@@ -143,15 +143,10 @@ export const createEpisode = internalMutation({
       episodeNumber,
     });
 
-    // Schedule async cover image and metadata generation
+    // Trigger durable episode processing (metadata, cover, TTS, audio stitching)
     await ctx.scheduler.runAfter(
       0,
-      internal.nodeActions.generateEpisodeCover,
-      { episodeId }
-    );
-    await ctx.scheduler.runAfter(
-      0,
-      internal.nodeActions.generateEpisodeMetadata,
+      internal.triggerActions.triggerEpisodeProcessing,
       { episodeId }
     );
 
