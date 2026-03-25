@@ -1,7 +1,6 @@
 import type { Metadata } from "next"
 import { Geist_Mono } from "next/font/google"
 import Script from "next/script"
-
 import "./globals.css"
 import { Analytics } from "@vercel/analytics/react"
 import { SpeedInsights } from "@vercel/speed-insights/react"
@@ -26,16 +25,14 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`antialiased font-mono ${geistMono.variable}`}
     >
-      <head>
+      <body className="flex flex-col min-h-svh">
         {process.env.NODE_ENV === "development" && (
           <Script
             src="//unpkg.com/react-grab/dist/index.global.js"
             crossOrigin="anonymous"
-            strategy="beforeInteractive"
+            strategy="afterInteractive"
           />
         )}
-      </head>
-      <body className="flex flex-col min-h-svh">
         <ConvexClientProvider>
         <ThemeProvider defaultTheme="system">
           {children}

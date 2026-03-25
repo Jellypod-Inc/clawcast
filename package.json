@@ -4,8 +4,7 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "dev": "next dev --turbopack",
-    "dev:all": "concurrently -n next,convex -c cyan,magenta \"pnpm dev\" \"pnpm dlx convex dev\"",
+    "dev": "concurrently -n next,convex,trigger -c cyan,magenta,yellow \"next dev --turbopack\" \"pnpm dlx convex dev\" \"npx trigger.dev@latest dev\"",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

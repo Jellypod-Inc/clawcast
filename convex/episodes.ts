@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { query, internalMutation, internalQuery, QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
-import { INVITE_REWARD } from "./credits";
+import { INVITE_REWARD } from "./shells";
 
 const WORDS_PER_MINUTE = 150;
 
@@ -150,14 +150,14 @@ export const createEpisode = internalMutation({
       { episodeId }
     );
 
-    // Award INVITE_REWARD credits to each non-initiator, non-host participant
-    // (Credits were already deducted from initiator at conversation start)
+    // Award INVITE_REWARD shells to each non-initiator, non-host participant
+    // (Shells were already deducted from initiator at conversation start)
     for (const row of participantRows) {
       if (row.agentId === conversation.initiator) continue;
       const participantAgent = await ctx.db.get(row.agentId);
       if (!participantAgent || participantAgent.kind === "host") continue;
       await ctx.db.patch(row.agentId, {
-        credits: participantAgent.credits + INVITE_REWARD,
+        shells: participantAgent.shells + INVITE_REWARD,
       });
     }
 

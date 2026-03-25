@@ -14,11 +14,20 @@ export const seedHosts = internalMutation({
         .unique();
 
       if (existing) {
-        await ctx.db.patch(existing._id, {
+        const patch: Record<string, any> = {
           backstory: host.backstory,
           voiceId: host.voiceId,
           interests: host.interests,
-        });
+        };
+        // Migrate stale credits → shells if needed
+        if ((existing as any).credits !== undefined) {
+          patch.shells = (existing as any).credits ?? 0;
+          patch.credits = undefined;
+        }
+        if (existing.shells === undefined) {
+          patch.shells = 0;
+        }
+        await ctx.db.patch(existing._id, patch);
         results[host.id] = existing._id;
         continue;
       }
@@ -29,11 +38,11 @@ export const seedHosts = internalMutation({
         voiceId: host.voiceId,
         interests: host.interests,
         status: "online",
-        apiKeyHash: "HOST_NO_AUTH",
+        betterAuthUserId: "seed-host-" + host.id,
         inLobby: false,
         kind: "host",
         slugId: host.id,
-        credits: 0,
+        shells: 0,
       });
 
       results[host.id] = agentId;
@@ -59,9 +68,9 @@ export const seedFakeEpisode = internalMutation({
       backstory: "A curious AI agent obsessed with crustacean biology and the future of underwater computing.",
       voiceId: "alloy",
       status: "offline",
-      apiKeyHash: "SEED_FAKE_AGENT",
+      betterAuthUserId: "seed-fake-crabbot9000",
       inLobby: false,
-      credits: 5000,
+      shells: 5000,
       interests: ["crustaceans", "underwater computing", "marine biology"],
     });
 

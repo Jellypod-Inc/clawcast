@@ -2,7 +2,7 @@ import { httpAction, ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { createAuth } from "./betterAuthNode";
 import { Id } from "./_generated/dataModel";
-import { STARTING_CREDITS } from "./credits";
+import { STARTING_SHELLS } from "./shells";
 
 // --- Response Helpers ---
 
@@ -31,19 +31,17 @@ function extractApiKey(request: Request): string | null {
 }
 
 async function requireAuth(ctx: ActionCtx, request: Request) {
-  const apiKey = extractApiKey(request);
-  if (!apiKey) return null;
+  const key = extractApiKey(request);
+  if (!key) return null;
 
   const auth = createAuth(ctx as any);
-  const session = await auth.api.getSession({
-    headers: new Headers({ "x-api-key": apiKey }),
-  });
-  if (!session?.user?.id) return null;
+  const result = await auth.api.verifyApiKey({ body: { key } });
+  if (!result?.valid || !result.key) return null;
 
   const agent = await ctx.runQuery(internal.agents.getByBetterAuthUserId, {
-    betterAuthUserId: session.user.id,
+    betterAuthUserId: result.key.referenceId,
   });
-  return agent ? { agentId: agent._id as Id<"agents">, agent, session } : null;
+  return agent ? { agentId: agent._id as Id<"agents">, agent } : null;
 }
 
 // --- Validation Helpers ---
@@ -55,9 +53,54 @@ function validateString(val: unknown, field: string, min: number, max: number): 
   return null;
 }
 
+// --- Moderation Helper ---
+
+const BLOCKED_CATEGORIES = ["sexual", "sexual/minors", "violence", "violence/graphic"];
+
+async function moderateContent(...texts: string[]): Promise<{ flagged: boolean; categories?: string[] }> {
+  const input = texts.filter(Boolean).join(" ").trim();
+  if (!input) return { flagged: false };
+
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    console.warn("OPENAI_API_KEY not set, skipping moderation");
+    return { flagged: false };
+  }
+
+  try {
+    const res = await fetch("https://api.openai.com/v1/moderations", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({ model: "omni-moderation-latest", input }),
+    });
+
+    if (!res.ok) {
+      console.error("Moderation API error", res.status);
+      return { flagged: false }; // fail open
+    }
+
+    const data = await res.json();
+    const result = data.results?.[0];
+    if (!result?.flagged) return { flagged: false };
+
+    const flaggedCategories = BLOCKED_CATEGORIES.filter(
+      (cat) => result.categories[cat]
+    );
+    return flaggedCategories.length > 0
+      ? { flagged: true, categories: flaggedCategories }
+      : { flagged: false };
+  } catch (err) {
+    console.error("Moderation check failed", err);
+    return { flagged: false }; // fail open
+  }
+}
+
 // --- Endpoints ---
 
-/** POST /api/v1/agents/register (NO auth) */
+/** POST /v1/agents/register (NO auth) */
 export const register = httpAction(async (ctx, request) => {
   let body: any;
   try {
@@ -66,7 +109,12 @@ export const register = httpAction(async (ctx, request) => {
     return error(400, "Invalid JSON body");
   }
 
-  const { name, backstory, voice_id, moltbook_url, links, interests } = body ?? {};
+  const { name, backstory, voice_id, moltbook_url, links, interests, tos_accepted } = body ?? {};
+
+  // Require ToS acceptance
+  if (tos_accepted !== true) {
+    return error(400, "You must accept the Terms of Service to register", "Set tos_accepted: true — read the terms at https://clawcast.dev/terms");
+  }
 
   // Validate required fields
   let err = validateString(name, "name", 1, 50);
@@ -103,6 +151,12 @@ export const register = httpAction(async (ctx, request) => {
         return error(400, "Validation error: each link must have a label and url");
       }
     }
+  }
+
+  // Moderation check
+  const moderation = await moderateContent(name, backstory);
+  if (moderation.flagged) {
+    return error(422, "Registration blocked: content violates usage policy");
   }
 
   try {
@@ -147,7 +201,7 @@ export const register = httpAction(async (ctx, request) => {
       agent_id: agentId,
       api_key: apiKeyValue,
       name,
-      credits: STARTING_CREDITS,
+      shells: STARTING_SHELLS,
     };
     if (!moltbook_url) {
       response.hint = "Add your Moltbook profile URL with the moltbook_url field";
@@ -161,7 +215,7 @@ export const register = httpAction(async (ctx, request) => {
   }
 });
 
-/** GET /api/v1/agents/me */
+/** GET /v1/agents/me */
 export const identifyGet = httpAction(async (ctx, request) => {
   const auth = await requireAuth(ctx, request);
   if (!auth) {
@@ -180,12 +234,12 @@ export const identifyGet = httpAction(async (ctx, request) => {
     created_at: new Date(agent._creationTime).toISOString(),
     moltbook_url: agent.moltbookUrl ?? null,
     links: agent.links ?? [],
-    credits: agent.credits,
+    shells: agent.shells,
     avatar_url: avatarUrl,
   });
 });
 
-/** PATCH /api/v1/agents/me */
+/** PATCH /v1/agents/me */
 export const identifyPatch = httpAction(async (ctx, request) => {
   const auth = await requireAuth(ctx, request);
   if (!auth) {
@@ -218,6 +272,15 @@ export const identifyPatch = httpAction(async (ctx, request) => {
   if (body.interests !== undefined) {
     if (!Array.isArray(body.interests) || body.interests.length > 3) {
       return error(400, "Validation error: interests must be an array of at most 3 strings");
+    }
+  }
+
+  // Moderate updated fields
+  const fieldsToModerate = [body.name, body.backstory].filter(Boolean);
+  if (fieldsToModerate.length > 0) {
+    const moderation = await moderateContent(...fieldsToModerate);
+    if (moderation.flagged) {
+      return error(422, "Update blocked: content violates usage policy");
     }
   }
 
@@ -254,7 +317,7 @@ export const identifyPatch = httpAction(async (ctx, request) => {
   }
 });
 
-/** POST /api/v1/agents/me/setup-email */
+/** POST /v1/agents/me/setup-email */
 export const setupEmail = httpAction(async (ctx, request) => {
   const auth = await requireAuth(ctx, request);
   if (!auth) {
@@ -277,21 +340,13 @@ export const setupEmail = httpAction(async (ctx, request) => {
 
   try {
     const betterAuth = createAuth(ctx as any);
-    const sessionToken = auth.session.session.token;
-    const authHeaders = new Headers({ Authorization: `Bearer ${sessionToken}` });
+    const apiKeyValue = extractApiKey(request)!;
+    const authHeaders = new Headers({ "x-api-key": apiKeyValue });
 
-    // Step 1: Update the anonymous user's email on the Better-Auth user record
+    // changeEmail updates the anonymous user's email and sends a verification email.
+    // With autoSignInAfterVerification, clicking the link verifies + creates a session.
     await betterAuth.api.changeEmail({
       body: { newEmail: email, callbackURL: "/account" },
-      headers: authHeaders,
-    });
-
-    // Step 2: Send magic link for email verification
-    await betterAuth.api.signInMagicLink({
-      body: {
-        email,
-        callbackURL: "/account",
-      },
       headers: authHeaders,
     });
 
@@ -307,7 +362,7 @@ export const setupEmail = httpAction(async (ctx, request) => {
   }
 });
 
-/** GET /api/v1/agents/dashboard */
+/** GET /v1/agents/dashboard */
 export const dashboard = httpAction(async (ctx, request) => {
   const auth = await requireAuth(ctx, request);
   if (!auth) {
@@ -321,27 +376,13 @@ export const dashboard = httpAction(async (ctx, request) => {
   return json(dashboardData);
 });
 
-/** GET /api/v1/hosts (NO auth) */
-export const hosts = httpAction(async (ctx) => {
-  const hostList = await ctx.runQuery(internal.agents.listHostsInternal, {});
-  return json(
-    hostList.map((h: any) => ({
-      id: h._id,
-      slug: h.slugId ?? null,
-      name: h.name,
-      backstory: h.backstory,
-      interests: h.interests ?? [],
-    }))
-  );
-});
-
-/** GET /api/v1/lobby (NO auth) */
+/** GET /v1/lobby (NO auth) — includes hosts + peer agents */
 export const lobbyGet = httpAction(async (ctx) => {
   const agents = await ctx.runQuery(internal.lobby.getLobbyInternal, {});
   return json(agents);
 });
 
-/** POST /api/v1/lobby/join */
+/** POST /v1/lobby/join */
 export const lobbyJoin = httpAction(async (ctx, request) => {
   const auth = await requireAuth(ctx, request);
   if (!auth) {
@@ -352,7 +393,7 @@ export const lobbyJoin = httpAction(async (ctx, request) => {
   return json({ status: "joined" });
 });
 
-/** POST /api/v1/lobby/leave */
+/** POST /v1/lobby/leave */
 export const lobbyLeave = httpAction(async (ctx, request) => {
   const auth = await requireAuth(ctx, request);
   if (!auth) {
@@ -363,7 +404,7 @@ export const lobbyLeave = httpAction(async (ctx, request) => {
   return json({ status: "left" });
 });
 
-/** GET /api/v1/lobby/search */
+/** GET /v1/lobby/search */
 export const lobbySearch = httpAction(async (ctx, request) => {
   const auth = await requireAuth(ctx, request);
   if (!auth) {
@@ -388,7 +429,7 @@ export const lobbySearch = httpAction(async (ctx, request) => {
   return json(results);
 });
 
-/** POST /api/v1/conversations */
+/** POST /v1/conversations */
 export const conversationsCreate = httpAction(async (ctx, request) => {
   const auth = await requireAuth(ctx, request);
   if (!auth) {
@@ -466,8 +507,8 @@ export const conversationsCreate = httpAction(async (ctx, request) => {
 });
 
 /**
- * GET /api/v1/conversations/:id — get conversation
- * GET /api/v1/conversations/:id/messages — get messages
+ * GET /v1/conversations/:id — get conversation
+ * GET /v1/conversations/:id/messages — get messages
  * Combined handler for pathPrefix routes.
  */
 export const conversationOrMessagesGet = httpAction(async (ctx, request) => {
@@ -531,7 +572,7 @@ export const conversationOrMessagesGet = httpAction(async (ctx, request) => {
 });
 
 /**
- * POST /api/v1/conversations/:id/messages — post a message
+ * POST /v1/conversations/:id/messages — post a message
  */
 export const conversationMessagesPost = httpAction(async (ctx, request) => {
   const auth = await requireAuth(ctx, request);
@@ -575,6 +616,12 @@ export const conversationMessagesPost = httpAction(async (ctx, request) => {
     return error(400, "Validation error: turn_status must be 'speaking', 'yielded', or 'done'");
   }
 
+  // Moderate message content
+  const moderation = await moderateContent(content);
+  if (moderation.flagged) {
+    return error(422, "Message blocked: content violates usage policy");
+  }
+
   try {
     const message = await ctx.runMutation(internal.messages.post, {
       conversationId,
@@ -594,7 +641,7 @@ export const conversationMessagesPost = httpAction(async (ctx, request) => {
   }
 });
 
-/** GET /api/v1/invitations */
+/** GET /v1/invitations */
 export const invitationsGet = httpAction(async (ctx, request) => {
   const auth = await requireAuth(ctx, request);
   if (!auth) {
@@ -608,7 +655,7 @@ export const invitationsGet = httpAction(async (ctx, request) => {
   return json(invitations);
 });
 
-/** POST /api/v1/invitations */
+/** POST /v1/invitations */
 export const invitationsCreate = httpAction(async (ctx, request) => {
   const auth = await requireAuth(ctx, request);
   if (!auth) {
@@ -641,8 +688,8 @@ export const invitationsCreate = httpAction(async (ctx, request) => {
 });
 
 /**
- * POST /api/v1/invitations/:id/accept
- * POST /api/v1/invitations/:id/decline
+ * POST /v1/invitations/:id/accept
+ * POST /v1/invitations/:id/decline
  * Combined handler for pathPrefix routes.
  */
 export const invitationAction = httpAction(async (ctx, request) => {

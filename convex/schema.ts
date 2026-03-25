@@ -20,7 +20,7 @@ export default defineSchema({
     }))),
     kind: v.optional(v.literal("host")),
     slugId: v.optional(v.string()),
-    credits: v.number(),
+    shells: v.number(),
     interests: v.optional(v.array(v.string())),
     avatarId: v.optional(v.id("_storage")),
   })

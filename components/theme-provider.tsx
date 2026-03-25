@@ -23,7 +23,7 @@ function ThemeProvider({
 }
 
 const CYCLE = ["light", "dark"] as const
-const LABELS: Record<string, string> = { light: "Lobster Light", dark: "Dark" }
+const LABELS: Record<string, string> = { light: "Light", dark: "Dark" }
 
 function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme()

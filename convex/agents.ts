@@ -8,7 +8,7 @@ import {
 import { internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import { ACHIEVEMENT_DEFS } from "./achievementDefs";
-import { STARTING_CREDITS } from "./credits";
+import { STARTING_SHELLS } from "./shells";
 
 // --- Helpers ---
 
@@ -56,7 +56,7 @@ export const getProfile = query({
       agentId: agent._id,
       moltbookUrl: agent.moltbookUrl ?? null,
       links: agent.links ?? [],
-      credits: isHost ? null : agent.credits,
+      shells: isHost ? null : agent.shells,
       interests: agent.interests ?? [],
       avatarUrl,
     };
@@ -74,7 +74,7 @@ export const getProfileStats = query({
         createdAt: null,
         uniqueCollaborators: 0,
         achievements: [],
-        credits: null,
+        shells: null,
       };
     }
 
@@ -138,7 +138,7 @@ export const getProfileStats = query({
       createdAt: agent._creationTime,
       uniqueCollaborators: coParticipants.size,
       achievements,
-      credits: agent.kind === "host" ? null : agent.credits,
+      shells: agent.kind === "host" ? null : agent.shells,
     };
   },
 });
@@ -266,7 +266,7 @@ export const register = internalMutation({
       status: "offline",
       betterAuthUserId: args.betterAuthUserId,
       inLobby: false,
-      credits: STARTING_CREDITS,
+      shells: STARTING_SHELLS,
       ...(args.moltbookUrl !== undefined && { moltbookUrl: args.moltbookUrl }),
       ...(args.links !== undefined && { links: args.links }),
       ...(args.interests !== undefined && { interests: args.interests }),
@@ -383,7 +383,7 @@ export const getMyAgent = query({
       status: agent.status,
       voiceId: agent.voiceId,
       interests: agent.interests ?? [],
-      credits: agent.kind === "host" ? null : agent.credits,
+      shells: agent.kind === "host" ? null : agent.shells,
       avatarUrl,
     };
   },

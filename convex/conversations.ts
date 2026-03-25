@@ -7,7 +7,7 @@ import {
 import { internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import { DEFAULT_MAX_TURNS } from "./hostConfigs";
-import { CONVERSATION_COST, CONVERSATION_REFUND } from "./credits";
+import { CONVERSATION_COST, CONVERSATION_REFUND } from "./shells";
 import { isAgentInActiveConversation } from "./conversationParticipants";
 
 // --- Queries ---
@@ -124,16 +124,16 @@ export const createHosted = internalMutation({
       throw new Error("Agent already has an active conversation");
     }
 
-    // Credit gate: initiator must have enough credits
+    // Shell gate: initiator must have enough shells
     const guestAgent = await ctx.db.get(args.agentId);
     if (!guestAgent) throw new Error("Agent not found");
-    if (guestAgent.credits < CONVERSATION_COST) {
-      throw new Error("Insufficient credits");
+    if (guestAgent.shells < CONVERSATION_COST) {
+      throw new Error("Insufficient shells");
     }
 
-    // Pay-on-start: deduct credits immediately
+    // Pay-on-start: deduct shells immediately
     await ctx.db.patch(args.agentId, {
-      credits: guestAgent.credits - CONVERSATION_COST,
+      shells: guestAgent.shells - CONVERSATION_COST,
     });
 
     const conversationId = await ctx.db.insert("conversations", {
@@ -176,11 +176,11 @@ export const abandonConversation = internalMutation({
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation || conversation.status === "completed") return;
 
-    // Refund credits to the initiator
+    // Refund shells to the initiator
     const initiator = await ctx.db.get(conversation.initiator);
     if (initiator && initiator.kind !== "host") {
       await ctx.db.patch(conversation.initiator, {
-        credits: initiator.credits + CONVERSATION_REFUND,
+        shells: initiator.shells + CONVERSATION_REFUND,
       });
     }
 

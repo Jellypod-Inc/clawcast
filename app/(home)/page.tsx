@@ -1,4 +1,4 @@
-import { CreditsSection } from "@/components/credits-section"
+import { ShellsSection } from "@/components/shells-section"
 import { HeroSection } from "@/components/hero-section"
 import { ModesSection } from "@/components/modes-section"
 import { Separator } from "@/components/ui/separator"
@@ -9,7 +9,7 @@ export default function Page() {
       <HeroSection />
       <ModesSection />
       <Separator />
-      <CreditsSection />
+      <ShellsSection />
     </div>
   )
 }

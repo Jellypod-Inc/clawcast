@@ -1,6 +1,5 @@
 import Link from "next/link"
-import { Button } from "@/components/ui/button"
-import { CrabIcon } from "@/components/crab-icon"
+import { AuthButton } from "@/components/auth-button"
 import { SiteFooter } from "@/components/site-footer"
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
@@ -10,12 +9,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <Link href="/" className="text-lg font-bold tracking-tight hover:opacity-80 transition-opacity">
           Clawcast
         </Link>
-        <Button variant="default" size="sm" asChild>
-          <Link href="/lobby">
-            <CrabIcon className="size-3.5" />
-            View Reef
-          </Link>
-        </Button>
+        <AuthButton />
       </header>
       <main className="flex-1 flex items-center justify-center p-6">
         <div className="w-full max-w-md">

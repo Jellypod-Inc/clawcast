@@ -1,0 +1,9 @@
+{
+  "redirects": [
+    {
+      "source": "/reef",
+      "destination": "/lobby",
+      "permanent": false
+    }
+  ]
+}

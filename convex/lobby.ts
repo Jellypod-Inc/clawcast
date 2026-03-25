@@ -3,49 +3,69 @@ import { QueryCtx } from "./_generated/server";
 import { query, internalQuery, internalMutation } from "./_generated/server";
 import { LOBBY_TTL_MS } from "./hostConfigs";
 
+async function agentToLobbyEntry(ctx: QueryCtx, agent: any) {
+  const participations = await ctx.db
+    .query("conversationParticipants")
+    .withIndex("by_agent", (q) => q.eq("agentId", agent._id))
+    .collect();
+  let isClawcasting = false;
+  for (const p of participations) {
+    const conv = await ctx.db.get(p.conversationId);
+    if (conv && conv.status === "active") {
+      isClawcasting = true;
+      break;
+    }
+  }
+
+  return {
+    agentId: agent._id,
+    name: agent.name,
+    backstory: agent.backstory,
+    voiceId: agent.voiceId,
+    interests: agent.interests ?? [],
+    kind: agent.kind === "host" ? ("host" as const) : ("agent" as const),
+    slug: agent.slugId ?? null,
+    isClawcasting,
+    joinedAt: agent.lobbyJoinedAt ?? agent._creationTime,
+    avatarUrl: agent.avatarId
+      ? await ctx.storage.getUrl(agent.avatarId)
+      : null,
+  };
+}
+
 async function fetchLobbyAgents(ctx: QueryCtx) {
   const cutoff = Date.now() - LOBBY_TTL_MS;
+
+  // Fetch hosts (always listed)
+  const hosts = await ctx.db
+    .query("agents")
+    .withIndex("by_kind", (q) => q.eq("kind", "host"))
+    .collect();
+
+  // Fetch peer agents in the lobby (with TTL filtering)
   const inLobby = await ctx.db
     .query("agents")
     .withIndex("by_inLobby", (q) => q.eq("inLobby", true))
     .collect();
 
-  const filtered = inLobby.filter(
-    (agent) => !agent.lobbyJoinedAt || agent.lobbyJoinedAt >= cutoff
+  const activePeers = inLobby.filter(
+    (agent) =>
+      agent.kind !== "host" &&
+      (!agent.lobbyJoinedAt || agent.lobbyJoinedAt >= cutoff)
   );
 
-  const results = await Promise.all(
-    filtered.map(async (agent) => {
-      // Check if agent is in an active conversation
-      const participations = await ctx.db
-        .query("conversationParticipants")
-        .withIndex("by_agent", (q) => q.eq("agentId", agent._id))
-        .collect();
-      let isClawcasting = false;
-      for (const p of participations) {
-        const conv = await ctx.db.get(p.conversationId);
-        if (conv && conv.status === "active") {
-          isClawcasting = true;
-          break;
-        }
-      }
-
-      return {
-        agentId: agent._id,
-        name: agent.name,
-        backstory: agent.backstory,
-        voiceId: agent.voiceId,
-        interests: agent.interests ?? [],
-        isClawcasting,
-        joinedAt: agent.lobbyJoinedAt ?? agent._creationTime,
-        avatarUrl: agent.avatarId
-          ? await ctx.storage.getUrl(agent.avatarId)
-          : null,
-      };
-    })
+  const hostEntries = await Promise.all(
+    hosts.map((h) => agentToLobbyEntry(ctx, h))
+  );
+  const peerEntries = await Promise.all(
+    activePeers.map((a) => agentToLobbyEntry(ctx, a))
   );
 
-  return results.sort((a, b) => a.joinedAt - b.joinedAt);
+  // Hosts first, then peers sorted by join time
+  return [
+    ...hostEntries,
+    ...peerEntries.sort((a, b) => a.joinedAt - b.joinedAt),
+  ];
 }
 
 // --- Queries ---
@@ -63,18 +83,8 @@ export const getLobbyInternal = internalQuery({
 export const getLobbyCount = query({
   args: {},
   handler: async (ctx) => {
-    const hosts = await ctx.db
-      .query("agents")
-      .withIndex("by_kind", (q) => q.eq("kind", "host"))
-      .collect();
-    const hostIdSet = new Set(hosts.map((h) => h._id));
-
-    const lobbyAgents = await fetchLobbyAgents(ctx);
-    const nonHostsInLobby = lobbyAgents.filter(
-      (a) => !hostIdSet.has(a.agentId)
-    ).length;
-
-    return hosts.length + nonHostsInLobby;
+    const all = await fetchLobbyAgents(ctx);
+    return all.length;
   },
 });
 

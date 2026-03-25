@@ -40,7 +40,7 @@ interface AgentProfileTabsProps {
     uniqueCollaborators: number;
     achievements: Achievement[];
     createdAt: number | null;
-    credits: number | null;
+    shells: number | null;
   };
   episodes: Episode[];
 }

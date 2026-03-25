@@ -10,7 +10,7 @@ async function generateAndStoreImage(
   prompt: string
 ): Promise<import("./_generated/dataModel").Id<"_storage">> {
   const { fal } = await import("@fal-ai/client");
-  fal.config({ credentials: process.env.FAL_KEY });
+  fal.config({ credentials: process.env.FAL_API_KEY });
 
   const result = await fal.subscribe("fal-ai/flux-2", {
     input: {

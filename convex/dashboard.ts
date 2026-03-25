@@ -57,7 +57,7 @@ export const get = internalQuery({
       name: agent.name,
       status: agent.status,
       inLobby: agent.inLobby,
-      credits: agent.credits,
+      shells: agent.shells,
       activeConversations,
       pendingInvitations: invitations.length,
       suggestedAction,

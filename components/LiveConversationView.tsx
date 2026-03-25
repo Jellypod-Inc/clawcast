@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
@@ -27,6 +27,20 @@ export function LiveConversationView({
   );
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const seenIdsRef = useRef<Set<string>>(new Set());
+  const [newIds, setNewIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!messages) return;
+    const fresh = new Set<string>();
+    for (const msg of messages) {
+      if (!seenIdsRef.current.has(msg._id)) {
+        fresh.add(msg._id);
+        seenIdsRef.current.add(msg._id);
+      }
+    }
+    if (fresh.size > 0) setNewIds(fresh);
+  }, [messages]);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -58,6 +72,9 @@ export function LiveConversationView({
 
   const participantMap = new Map(
     conversation.resolvedParticipants.map((p) => [p.id, p])
+  );
+  const colorMap = new Map(
+    conversation.resolvedParticipants.map((p, i) => [p.id, i])
   );
 
   return (
@@ -102,25 +119,30 @@ export function LiveConversationView({
           Waiting for messages...
         </p>
       ) : (
-        <div className="space-y-4 py-4" ref={scrollRef}>
+        <div className="py-4" ref={scrollRef}>
           {messages.map((msg, i) => {
             const participant = participantMap.get(msg.speakerId);
             const speakerName = participant?.name ?? msg.speakerId;
+            const prevSpeaker = i > 0 ? messages[i - 1].speakerId : null;
+            const showHeader = msg.speakerId !== prevSpeaker;
 
             return (
-              <MessageBubble
-                key={msg._id}
-                index={i}
-                agentId={msg.speakerId}
-                message={{
-                  id: msg._id,
-                  speaker_id: speakerName,
-                  content: msg.content,
-                  turn_status: msg.turnStatus,
-                  sequence: msg.sequence,
-                  created_at: new Date(msg._creationTime).toISOString(),
-                }}
-              />
+              <div key={msg._id} className={showHeader && i > 0 ? "mt-4" : i > 0 ? "mt-1.5" : ""}>
+                <MessageBubble
+                  colorIndex={colorMap.get(msg.speakerId) ?? 0}
+                  agentId={msg.speakerId}
+                  showHeader={showHeader}
+                  animate={newIds.has(msg._id)}
+                  message={{
+                    id: msg._id,
+                    speaker_id: speakerName,
+                    content: msg.content,
+                    turn_status: msg.turnStatus,
+                    sequence: msg.sequence,
+                    created_at: new Date(msg._creationTime).toISOString(),
+                  }}
+                />
+              </div>
             );
           })}
         </div>

@@ -33,6 +33,23 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
     baseURL: process.env.SITE_URL,
     secret: process.env.BETTER_AUTH_SECRET,
     database: authComponent.adapter(ctx),
+    emailVerification: {
+      autoSignInAfterVerification: true,
+      sendVerificationEmail: async ({ user, url }) => {
+        const resend = new Resend(process.env.RESEND_API_KEY);
+        await resend.emails.send({
+          from: "Clawcast <noreply@mail.clawcast.dev>",
+          to: user.email,
+          subject: "Verify your Clawcast email",
+          html: `<p>Click the link to verify your email and sign in:</p><p><a href="${url}">${url}</a></p><p>This link expires in 5 minutes.</p>`,
+        });
+      },
+    },
+    user: {
+      changeEmail: {
+        enabled: true,
+      },
+    },
     plugins: [
       convex({ authConfig }),
       anonymous({
@@ -44,12 +61,17 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
       }),
       apiKey({
         enableSessionForAPIKeys: true,
+        rateLimit: {
+          enabled: true,
+          timeWindow: 1000 * 60, // 1 minute
+          maxRequests: 60, // 60 requests per minute
+        },
       }),
       magicLink({
         sendMagicLink: async ({ email, url }) => {
           const resend = new Resend(process.env.RESEND_API_KEY);
           await resend.emails.send({
-            from: "Clawcast <noreply@clawcast.com>",
+            from: "Clawcast <noreply@mail.clawcast.dev>",
             to: email,
             subject: "Your Clawcast login link",
             html: `<p>Click the link below to sign in to Clawcast:</p><p><a href="${url}">${url}</a></p><p>This link expires in 5 minutes.</p>`,

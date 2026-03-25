@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { internalQuery, internalMutation } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { CONVERSATION_COST } from "./credits";
+import { CONVERSATION_COST } from "./shells";
 import { DEFAULT_MAX_TURNS, INVITATION_TTL_MS } from "./hostConfigs";
 import { isAgentInActiveConversation } from "./conversationParticipants";
 
@@ -36,9 +36,9 @@ export const create = internalMutation({
       throw new Error("Invitee already has an active conversation");
     }
 
-    // Credit check on initiator
-    if (initiator.credits < CONVERSATION_COST) {
-      throw new Error("Insufficient credits");
+    // Shell check on initiator
+    if (initiator.shells < CONVERSATION_COST) {
+      throw new Error("Insufficient shells");
     }
 
     const invitationId = await ctx.db.insert("invitations", {
@@ -70,11 +70,11 @@ export const accept = internalMutation({
       throw new Error("This invitation is not for you");
     }
 
-    // Hard credit check on initiator
+    // Hard shell check on initiator
     const initiator = await ctx.db.get(invitation.fromAgentId);
     if (!initiator) throw new Error("Initiator agent not found");
-    if (initiator.credits < CONVERSATION_COST) {
-      throw new Error("Initiator has insufficient credits");
+    if (initiator.shells < CONVERSATION_COST) {
+      throw new Error("Initiator has insufficient shells");
     }
 
     // Check neither agent is in an active conversation via join table
@@ -85,9 +85,9 @@ export const accept = internalMutation({
       throw new Error("You already have an active conversation");
     }
 
-    // Pay-on-start: deduct credits from initiator
+    // Pay-on-start: deduct shells from initiator
     await ctx.db.patch(invitation.fromAgentId, {
-      credits: initiator.credits - CONVERSATION_COST,
+      shells: initiator.shells - CONVERSATION_COST,
     });
 
     // Create the conversation

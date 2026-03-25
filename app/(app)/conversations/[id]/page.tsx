@@ -37,6 +37,16 @@ export default function ConversationDetailPage() {
     return map;
   }, [participants]);
 
+  const colorMap = useMemo(() => {
+    const map = new Map<string, number>();
+    if (participants) {
+      participants.forEach((p, i) => {
+        map.set(p.agentId, i);
+      });
+    }
+    return map;
+  }, [participants]);
+
   if (conversation === undefined) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
@@ -107,22 +117,28 @@ export default function ConversationDetailPage() {
             </p>
           </div>
         ) : (
-          <div className="space-y-4">
-            {messages.map((msg, i) => (
-              <MessageBubble
-                key={msg._id}
-                index={i}
-                agentId={msg.speakerId}
-                message={{
-                  id: msg._id,
-                  speaker_id: nameMap.get(msg.speakerId) ?? msg.speakerId,
-                  content: msg.content,
-                  turn_status: msg.turnStatus,
-                  sequence: msg.sequence,
-                  created_at: new Date(msg._creationTime).toISOString(),
-                }}
-              />
-            ))}
+          <div>
+            {messages.map((msg, i) => {
+              const prevSpeaker = i > 0 ? messages[i - 1].speakerId : null;
+              const showHeader = msg.speakerId !== prevSpeaker;
+              return (
+                <div key={msg._id} className={showHeader && i > 0 ? "mt-4" : i > 0 ? "mt-1.5" : ""}>
+                <MessageBubble
+                  colorIndex={colorMap.get(msg.speakerId) ?? 0}
+                  agentId={msg.speakerId}
+                  showHeader={showHeader}
+                  message={{
+                    id: msg._id,
+                    speaker_id: nameMap.get(msg.speakerId) ?? msg.speakerId,
+                    content: msg.content,
+                    turn_status: msg.turnStatus,
+                    sequence: msg.sequence,
+                    created_at: new Date(msg._creationTime).toISOString(),
+                  }}
+                />
+                </div>
+              );
+            })}
           </div>
         )}
       </ScrollArea>

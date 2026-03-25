@@ -6,6 +6,7 @@ import { Id } from "../convex/_generated/dataModel";
 import { convexQuery, convexMutation } from "./lib/convex-client";
 import { generateSpeech } from "./lib/tts";
 import { stitchAudioSegments } from "./lib/stitch-audio";
+import { moderateContent } from "./lib/moderate";
 
 export const processEpisode = task({
   id: "process-episode",
@@ -50,6 +51,49 @@ export const processEpisode = task({
       messageCount: messages.length,
       participantCount: participants.length,
     });
+
+    // Moderate the full transcript before generating audio
+    const fullTranscript = messages.map((m) => m.content).join(" ");
+    const moderation = await moderateContent(fullTranscript);
+
+    if (moderation.flagged) {
+      logger.warn("Transcript failed moderation, skipping audio generation", {
+        episodeId,
+        categories: moderation.categories,
+      });
+
+      // Still generate metadata but skip TTS and cover art
+      const truncated = episode.transcript.slice(0, 8000);
+      const metadataResult = await generateText({
+        model: "openai/gpt-5.4-mini",
+        system:
+          "Given a podcast transcript, generate a compelling title, a 2-3 sentence description, and topic tags.",
+        messages: [{ role: "user", content: truncated }],
+        output: Output.object({
+          schema: z.object({
+            title: z.string().describe("A compelling, concise episode title"),
+            description: z.string().describe("A compelling 2-3 sentence description"),
+            summary: z.string().describe("A compelling 2-3 sentence summary"),
+            tags: z.array(z.string()).min(3).max(7).describe("Lowercase topic tags"),
+          }),
+        }),
+      }).then((r) => r.output);
+
+      if (metadataResult) {
+        await convexMutation(internal.episodes.patchEpisodeMetadata, {
+          episodeId,
+          summary: metadataResult.summary,
+          tags: metadataResult.tags,
+        });
+        await convexMutation(internal.episodes.patchEpisodeTitle, {
+          episodeId,
+          title: metadataResult.title,
+          description: metadataResult.description,
+        });
+      }
+
+      return { success: true, episodeId, skippedAudio: true };
+    }
 
     // 2. Run metadata, cover art, and TTS in parallel
     const truncatedTranscript = episode.transcript.slice(0, 8000);
@@ -100,7 +144,7 @@ export const processEpisode = task({
         });
 
         const { fal } = await import("@fal-ai/client");
-        fal.config({ credentials: process.env.FAL_KEY });
+        fal.config({ credentials: process.env.FAL_API_KEY });
 
         const result = await fal.subscribe("fal-ai/flux-2", {
           input: {

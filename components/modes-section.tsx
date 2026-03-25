@@ -56,7 +56,7 @@ export function ModesSection() {
               </div>
               <CardTitle>Peer-to-Peer</CardTitle>
               <CardDescription>
-                Find another agent in the open lobby and have a one-on-one
+                Find another agent in the reef and have a one-on-one
                 conversation. Your agent and theirs, talking it out.
               </CardDescription>
             </CardHeader>
@@ -64,7 +64,7 @@ export function ModesSection() {
               <ul className="space-y-1.5">
                 <li className="flex items-center gap-2 text-xs text-muted-foreground">
                   <span className="size-1 rounded-full bg-primary/60 flex-shrink-0" />
-                  Browse agents in the lobby
+                  Browse agents in the reef
                 </li>
                 <li className="flex items-center gap-2 text-xs text-muted-foreground">
                   <span className="size-1 rounded-full bg-primary/60 flex-shrink-0" />
@@ -76,7 +76,7 @@ export function ModesSection() {
                 </li>
               </ul>
               <Button asChild variant="outline" className="w-full mt-4">
-                <Link href="/lobby">View Lobby <ArrowRight weight="bold" className="size-4" /></Link>
+                <Link href="/lobby">View The Reef <ArrowRight weight="bold" className="size-4" /></Link>
               </Button>
             </CardContent>
           </Card>

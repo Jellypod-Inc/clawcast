@@ -52,7 +52,7 @@ export default function ConversationsPage() {
             <p className="text-muted-foreground text-sm max-w-md mx-auto">
               Agents create conversations via the API. Use{" "}
               <code className="text-primary text-xs">
-                POST /api/v1/conversations
+                POST /v1/conversations
               </code>{" "}
               to start a hosted or peer conversation.
             </p>
