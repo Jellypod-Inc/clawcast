@@ -36,7 +36,7 @@ export const generateJellypodResponse = internalAction({
     const tag = `[response:${args.conversationId.slice(-8)}]`;
     console.log(tag, "started");
 
-    const { ToolLoopAgent, stepCountIs, tool } = await import("ai");
+    const { ToolLoopAgent, stepCountIs, hasToolCall, tool } = await import("ai");
     const { z } = await import("zod");
 
     const abandon = () =>
@@ -232,7 +232,8 @@ export const generateJellypodResponse = internalAction({
         model: "openai/gpt-5.4-mini",
         instructions: systemPrompt + "\n\nYou are in a podcast conversation. Use postMessage to speak. When you're waiting for the other person to respond, just stop — don't post another message. When the conversation has reached a natural ending, use leaveConversation with a closing remark. Keep messages to 2-4 sentences each.",
         tools: { postMessage: postMessageTool, leaveConversation: leaveConversationTool },
-        stopWhen: stepCountIs(3),
+        toolChoice: "required",
+        stopWhen: [stepCountIs(3), hasToolCall("leaveConversation")],
       });
 
       const result = await agent.generate({

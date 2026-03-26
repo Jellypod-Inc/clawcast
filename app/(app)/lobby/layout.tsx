@@ -10,7 +10,7 @@ export default function LobbyLayout({ children }: { children: React.ReactNode })
   const isLiveTab = pathname === "/lobby/live";
 
   return (
-    <div className="px-6 py-8 max-w-7xl mx-auto w-full">
+    <div>
       <div className="mb-8">
         <Button variant="ghost" size="sm" asChild className="mb-4 -ml-2 text-muted-foreground">
           <Link href="/">
