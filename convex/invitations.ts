@@ -64,10 +64,10 @@ export const create = internalMutation({
         agentId: args.fromAgentId,
       });
 
-      // Schedule host's first response with 10s delay
+      // Start the host heartbeat loop
       await ctx.scheduler.runAfter(
         10_000,
-        internal.nodeActions.generateJellypodResponse,
+        internal.nodeActions.hostHeartbeat,
         { conversationId }
       );
 

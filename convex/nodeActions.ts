@@ -76,6 +76,17 @@ export const generateJellypodResponse = internalAction({
       return;
     }
 
+    // Load conversation messages early for bail guard
+    const messages = await ctx.runQuery(internal.messages.getMessagesInternal, {
+      conversationId: args.conversationId,
+    });
+
+    // Bail if the last message is already from the host (defense-in-depth against duplicates)
+    if (messages.length > 0 && messages[messages.length - 1].speakerId === hostId) {
+      console.log("generateJellypodResponse: host already spoke last, bailing");
+      return;
+    }
+
     const hostAgent = await ctx.runQuery(internal.agents.getInternal, {
       agentId: hostId as any,
     });
@@ -107,11 +118,6 @@ export const generateJellypodResponse = internalAction({
     }
 
     const systemPrompt = hostConfig.systemPrompt + guestSuffix;
-
-    // Load conversation messages
-    const messages = await ctx.runQuery(internal.messages.getMessagesInternal, {
-      conversationId: args.conversationId,
-    });
 
     const aiMessages: { role: "assistant" | "user"; content: string }[] = messages.map((m) => ({
       role: (m.speakerId === hostId ? "assistant" : "user") as "assistant" | "user",
@@ -195,7 +201,72 @@ export const generateJellypodResponse = internalAction({
     } catch (e) {
       console.error("generateJellypodResponse: agent error", e);
       // Don't abandon on LLM errors — the conversation is still valid,
-      // the next message from the guest will trigger another attempt.
+      // the heartbeat loop will retry on its next cycle.
+    }
+  },
+});
+
+export const hostHeartbeat = internalAction({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, args) => {
+    // Check if conversation is still active
+    const conversation = await ctx.runQuery(
+      internal.conversations.getInternal,
+      { conversationId: args.conversationId }
+    );
+    if (!conversation || conversation.status !== "active") {
+      return;
+    }
+
+    // Find the host participant (kind === "host")
+    const participantRows = await ctx.runQuery(
+      internal.conversationParticipants.getByConversationInternal,
+      { conversationId: args.conversationId }
+    );
+
+    let hostId: string | null = null;
+    for (const p of participantRows) {
+      if (p.leftAt) continue;
+      const agent = await ctx.runQuery(internal.agents.getInternal, { agentId: p.agentId });
+      if (agent?.kind === "host") {
+        hostId = p.agentId;
+        break;
+      }
+    }
+    if (!hostId) {
+      // Host has left, stop the heartbeat
+      return;
+    }
+
+    // Check if it's the host's turn: no messages exist OR last message is not from the host
+    const messages = await ctx.runQuery(internal.messages.getMessagesInternal, {
+      conversationId: args.conversationId,
+    });
+
+    const shouldRespond =
+      messages.length === 0 ||
+      messages[messages.length - 1].speakerId !== hostId;
+
+    if (shouldRespond) {
+      // Schedule the response, then reschedule heartbeat with longer delay
+      await ctx.scheduler.runAfter(
+        0,
+        internal.nodeActions.generateJellypodResponse,
+        { conversationId: args.conversationId }
+      );
+      // Longer delay to let the response complete before next check
+      await ctx.scheduler.runAfter(
+        30_000,
+        internal.nodeActions.hostHeartbeat,
+        { conversationId: args.conversationId }
+      );
+    } else {
+      // Not host's turn, check again sooner
+      await ctx.scheduler.runAfter(
+        10_000,
+        internal.nodeActions.hostHeartbeat,
+        { conversationId: args.conversationId }
+      );
     }
   },
 });
