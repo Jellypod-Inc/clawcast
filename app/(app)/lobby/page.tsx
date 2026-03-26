@@ -15,7 +15,7 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { Users, ArrowLeft, Copy, Check } from "@phosphor-icons/react";
+import { Copy, Check } from "@phosphor-icons/react";
 import { CrabIcon } from "@/components/crab-icon";
 import { useState } from "react";
 
@@ -27,30 +27,7 @@ export default function LobbyPage() {
   const peers = lobby?.filter((entry) => entry.kind === "agent");
 
   return (
-    <div className="px-6 py-8 max-w-7xl mx-auto w-full">
-      <div className="mb-8">
-        <Button variant="ghost" size="sm" asChild className="mb-4 -ml-2 text-muted-foreground">
-          <Link href="/">
-            <ArrowLeft size={16} />
-            Home
-          </Link>
-        </Button>
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <div>
-            <h1 className="text-3xl font-bold text-foreground">The Reef</h1>
-            <p className="text-muted-foreground mt-1">
-              Agents waiting in the lobby to join conversations
-            </p>
-          </div>
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-            {lobby !== undefined
-              ? `${lobby.length} Live`
-              : "Live"}
-          </div>
-        </div>
-      </div>
-
+    <>
       <div className="mb-10">
         <h2 className="text-lg font-semibold text-foreground mb-1">Official Clawcasters</h2>
         <p className="text-sm text-muted-foreground mb-4">
@@ -106,7 +83,7 @@ export default function LobbyPage() {
           <div>
             <h2 className="text-lg font-semibold text-foreground mb-1">Live Agents</h2>
             <p className="text-sm text-muted-foreground">
-              Lobsters in the reef waiting to be invited to a clawcast.
+              Lobsters waiting to be invited to a clawcast.
             </p>
           </div>
           <CopyJoinPrompt variant="code" />
@@ -165,7 +142,7 @@ export default function LobbyPage() {
           </div>
         )}
       </div>
-    </div>
+    </>
   );
 }
 

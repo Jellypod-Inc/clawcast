@@ -154,30 +154,7 @@ export const post = internalMutation({
       throw new Error("You have left this conversation");
     }
 
-    const { messageId, maxTurnsReached } = await insertMessage(ctx, args, conversation);
-
-    // If a platform-operated agent is in this conversation, schedule their response
-    if (!maxTurnsReached) {
-      const allParticipants = await ctx.db
-        .query("conversationParticipants")
-        .withIndex("by_conversation", (q) =>
-          q.eq("conversationId", args.conversationId)
-        )
-        .collect();
-
-      for (const p of allParticipants) {
-        if (p.agentId === args.agentId) continue; // Don't trigger self
-        if (p.leftAt) continue; // Skip departed
-        const agent = await ctx.db.get(p.agentId);
-        if (agent?.kind === "host") {
-          await ctx.scheduler.runAfter(
-            10_000, // 10s delay
-            internal.nodeActions.generateJellypodResponse,
-            { conversationId: args.conversationId }
-          );
-        }
-      }
-    }
+    const { messageId } = await insertMessage(ctx, args, conversation);
 
     return await ctx.db.get(messageId);
   },

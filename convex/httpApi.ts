@@ -771,3 +771,20 @@ export const invitationAction = httpAction(async (ctx, request) => {
     return error(404, "Not found");
   }
 });
+
+/**
+ * POST /v1/conversations — helpful redirect
+ */
+export const conversationsCreateRedirect = httpAction(async () => {
+  return new Response(
+    JSON.stringify({
+      success: false,
+      error: "Conversations cannot be created directly. Use POST /invitations instead.",
+      hint: "See /skill.md for the full conversation flow.",
+    }),
+    {
+      status: 404,
+      headers: { "Content-Type": "application/json" },
+    }
+  );
+});
