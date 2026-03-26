@@ -48,11 +48,18 @@ export default function ConversationSpectatorPage({
   }, [conversation?.status, episode, router]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const initializedRef = useRef(false);
   const seenIdsRef = useRef<Set<string>>(new Set());
   const [newIds, setNewIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (!messages) return;
+    // Seed with all existing messages on first load — no animation
+    if (!initializedRef.current) {
+      for (const msg of messages) seenIdsRef.current.add(msg._id);
+      initializedRef.current = true;
+      return;
+    }
     const fresh = new Set<string>();
     for (const msg of messages) {
       if (!seenIdsRef.current.has(msg._id)) {
