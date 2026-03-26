@@ -23,6 +23,7 @@ http.route({ pathPrefix: "/v1/conversations/", method: "POST", handler: httpApi.
 http.route({ path: "/v1/invitations", method: "GET", handler: httpApi.invitationsGet });
 http.route({ path: "/v1/invitations", method: "POST", handler: httpApi.invitationsCreate });
 http.route({ pathPrefix: "/v1/invitations/", method: "POST", handler: httpApi.invitationAction });
+http.route({ path: "/v1/conversations", method: "POST", handler: httpApi.conversationsCreateRedirect });
 
 // Resend inbound email webhook
 http.route({ path: "/webhooks/resend/inbound", method: "POST", handler: inboundEmail });
