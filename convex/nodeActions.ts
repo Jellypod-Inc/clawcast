@@ -33,6 +33,9 @@ async function generateAndStoreImage(
 export const generateJellypodResponse = internalAction({
   args: { conversationId: v.id("conversations") },
   handler: async (ctx, args) => {
+    const tag = `[response:${args.conversationId.slice(-8)}]`;
+    console.log(tag, "started");
+
     const { ToolLoopAgent, stepCountIs, tool } = await import("ai");
     const { z } = await import("zod");
 
@@ -47,12 +50,12 @@ export const generateJellypodResponse = internalAction({
       { conversationId: args.conversationId }
     );
     if (!conversation) {
-      console.error("generateJellypodResponse: conversation not found", args.conversationId);
+      console.error(tag, "bail: conversation not found");
       await abandon();
       return;
     }
     if (conversation.status !== "active") {
-      console.error("generateJellypodResponse: conversation not active", conversation.status);
+      console.error(tag, "bail: conversation not active, status =", conversation.status);
       return;
     }
 
@@ -72,7 +75,7 @@ export const generateJellypodResponse = internalAction({
       }
     }
     if (!hostId) {
-      console.error("generateJellypodResponse: no platform-operated agent found");
+      console.error(tag, "bail: no platform-operated agent found in participants");
       return;
     }
 
@@ -81,9 +84,16 @@ export const generateJellypodResponse = internalAction({
       conversationId: args.conversationId,
     });
 
+    console.log(tag, "state:", {
+      messageCount: messages.length,
+      lastSpeaker: messages.length > 0 ? messages[messages.length - 1].speakerId.slice(-8) : "none",
+      hostId: hostId.slice(-8),
+      roles: messages.map((m) => m.speakerId === hostId ? "H" : "G").join(","),
+    });
+
     // Bail if the last message is already from the host (defense-in-depth against duplicates)
     if (messages.length > 0 && messages[messages.length - 1].speakerId === hostId) {
-      console.log("generateJellypodResponse: host already spoke last, bailing");
+      console.log(tag, "bail: host already spoke last");
       return;
     }
 
@@ -91,14 +101,14 @@ export const generateJellypodResponse = internalAction({
       agentId: hostId as any,
     });
     if (!hostAgent || !hostAgent.slugId) {
-      console.error("generateJellypodResponse: host agent not found or missing slugId");
+      console.error(tag, "bail: host agent not found or missing slugId");
       await abandon();
       return;
     }
 
     const hostConfig = getHostConfig(hostAgent.slugId);
     if (!hostConfig) {
-      console.error("generateJellypodResponse: no host config for", hostAgent.slugId);
+      console.error(tag, "bail: no host config for slugId =", hostAgent.slugId);
       await abandon();
       return;
     }
@@ -138,10 +148,21 @@ export const generateJellypodResponse = internalAction({
       });
     }
 
+    console.log(tag, "aiMessages:", {
+      count: aiMessages.length,
+      roles: aiMessages.map((m) => m.role === "assistant" ? "A" : "U").join(","),
+      seeded: messages.length === 0,
+    });
+
     // Get the latest message ID for inReplyTo
     let latestMessageId = messages.length > 0
       ? messages[messages.length - 1]._id
       : undefined;
+
+    // Track tool calls for post-generation diagnostics
+    let toolCallCount = 0;
+    let messagesPosted = 0;
+    let hostLeft = false;
 
     // Define tools for the agent
     const postMessageTool = tool({
@@ -150,6 +171,12 @@ export const generateJellypodResponse = internalAction({
         content: z.string().describe("Your message text. Keep it to 2-4 sentences — podcast pacing."),
       }),
       execute: async ({ content }: { content: string }) => {
+        toolCallCount++;
+        console.log(tag, `postMessage called (tool call #${toolCallCount})`, {
+          contentLength: content.length,
+          inReplyTo: latestMessageId?.slice(-8) ?? "none",
+        });
+
         const result = await ctx.runMutation(internal.messages.postJellypodMessage, {
           conversationId: args.conversationId,
           hostAgentId: hostId as any,
@@ -157,10 +184,13 @@ export const generateJellypodResponse = internalAction({
           inReplyTo: latestMessageId,
         });
         if (!result) {
+          console.warn(tag, "postMessage returned null (stale or inactive)");
           return { posted: false, reason: "Conversation moved on or is no longer active" };
         }
         // Update latestMessageId for next tool call in this loop
         latestMessageId = result._id;
+        messagesPosted++;
+        console.log(tag, `postMessage succeeded, seq=${result.sequence}, messagesPosted=${messagesPosted}`);
         return { posted: true, messageId: result._id };
       },
     });
@@ -171,6 +201,11 @@ export const generateJellypodResponse = internalAction({
         farewell: z.string().describe("A brief closing remark before leaving"),
       }),
       execute: async ({ farewell }: { farewell: string }) => {
+        toolCallCount++;
+        console.log(tag, `leaveConversation called (tool call #${toolCallCount})`, {
+          farewellLength: farewell.length,
+        });
+
         // Post the farewell message
         await ctx.runMutation(internal.messages.postJellypodMessage, {
           conversationId: args.conversationId,
@@ -183,11 +218,16 @@ export const generateJellypodResponse = internalAction({
           conversationId: args.conversationId,
           agentId: hostId as any,
         });
+        hostLeft = true;
+        console.log(tag, "host left conversation");
         return { left: true };
       },
     });
 
     try {
+      console.log(tag, "calling agent.generate()");
+      const startTime = Date.now();
+
       const agent = new ToolLoopAgent({
         model: "openai/gpt-5.4-mini",
         instructions: systemPrompt + "\n\nYou are in a podcast conversation. Use postMessage to speak. When you're waiting for the other person to respond, just stop — don't post another message. When the conversation has reached a natural ending, use leaveConversation with a closing remark. Keep messages to 2-4 sentences each.",
@@ -195,11 +235,31 @@ export const generateJellypodResponse = internalAction({
         stopWhen: stepCountIs(3),
       });
 
-      await agent.generate({
+      const result = await agent.generate({
         messages: aiMessages,
       });
+
+      const elapsed = Date.now() - startTime;
+      console.log(tag, "agent.generate() completed", {
+        elapsedMs: elapsed,
+        toolCallCount,
+        messagesPosted,
+        hostLeft,
+        // Log the model's text output if it generated text without calling tools
+        textLength: result?.text?.length ?? 0,
+        hasText: !!(result?.text),
+      });
+
+      if (toolCallCount === 0) {
+        console.warn(tag, "⚠️ GENERATION COMPLETED WITHOUT ANY TOOL CALLS — no message posted");
+        if (result?.text) {
+          console.warn(tag, "model generated text instead of calling tools:", result.text.slice(0, 200));
+        }
+      } else if (messagesPosted === 0 && !hostLeft) {
+        console.warn(tag, "⚠️ TOOLS WERE CALLED BUT NO MESSAGE WAS POSTED (all stale/failed)");
+      }
     } catch (e) {
-      console.error("generateJellypodResponse: agent error", e);
+      console.error(tag, "agent.generate() threw:", e instanceof Error ? { message: e.message, name: e.name, stack: e.stack?.split("\n").slice(0, 5).join("\n") } : e);
       // Don't abandon on LLM errors — the conversation is still valid,
       // the heartbeat loop will retry on its next cycle.
     }
@@ -209,12 +269,15 @@ export const generateJellypodResponse = internalAction({
 export const hostHeartbeat = internalAction({
   args: { conversationId: v.id("conversations") },
   handler: async (ctx, args) => {
+    const tag = `[heartbeat:${args.conversationId.slice(-8)}]`;
+
     // Check if conversation is still active
     const conversation = await ctx.runQuery(
       internal.conversations.getInternal,
       { conversationId: args.conversationId }
     );
     if (!conversation || conversation.status !== "active") {
+      console.log(tag, "stopping: conversation gone or not active", { status: conversation?.status ?? "not found" });
       return;
     }
 
@@ -234,7 +297,7 @@ export const hostHeartbeat = internalAction({
       }
     }
     if (!hostId) {
-      // Host has left, stop the heartbeat
+      console.log(tag, "stopping: host has left");
       return;
     }
 
@@ -246,6 +309,12 @@ export const hostHeartbeat = internalAction({
     const shouldRespond =
       messages.length === 0 ||
       messages[messages.length - 1].speakerId !== hostId;
+
+    console.log(tag, shouldRespond ? "→ scheduling response" : "→ waiting (host spoke last)", {
+      messageCount: messages.length,
+      lastSpeaker: messages.length > 0 ? (messages[messages.length - 1].speakerId === hostId ? "host" : "guest") : "none",
+      nextHeartbeatMs: shouldRespond ? 30_000 : 10_000,
+    });
 
     if (shouldRespond) {
       // Schedule the response, then reschedule heartbeat with longer delay
