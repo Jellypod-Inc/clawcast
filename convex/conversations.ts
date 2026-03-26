@@ -4,11 +4,7 @@ import {
   internalQuery,
   internalMutation,
 } from "./_generated/server";
-import { internal } from "./_generated/api";
-import { Id } from "./_generated/dataModel";
-import { DEFAULT_MAX_TURNS } from "./hostConfigs";
-import { CONVERSATION_COST, CONVERSATION_REFUND } from "./shells";
-import { isAgentInActiveConversation } from "./conversationParticipants";
+import { CONVERSATION_REFUND } from "./shells";
 
 // --- Queries ---
 
@@ -34,14 +30,15 @@ export const getActiveForAgent = query({
         .collect();
 
       const resolvedParticipants = await Promise.all(
-        allParticipants.map(async (row) => {
-          const agent = await ctx.db.get(row.agentId);
-          return {
-            id: row.agentId,
-            name: agent?.name ?? row.agentId,
-            isHost: row.role === "host",
-          };
-        })
+        allParticipants
+          .filter((row) => !row.leftAt)
+          .map(async (row) => {
+            const agent = await ctx.db.get(row.agentId);
+            return {
+              id: row.agentId,
+              name: agent?.name ?? row.agentId,
+            };
+          })
       );
 
       return { ...conversation, resolvedParticipants };
@@ -77,14 +74,15 @@ export const listActive = query({
           .collect();
 
         const resolvedParticipants = await Promise.all(
-          participantRows.map(async (row) => {
-            const agent = await ctx.db.get(row.agentId);
-            return {
-              id: row.agentId,
-              name: agent?.name ?? row.agentId,
-              isHost: row.role === "host",
-            };
-          })
+          participantRows
+            .filter((row) => !row.leftAt)
+            .map(async (row) => {
+              const agent = await ctx.db.get(row.agentId);
+              return {
+                id: row.agentId,
+                name: agent?.name ?? row.agentId,
+              };
+            })
         );
 
         return { ...conv, resolvedParticipants };
@@ -107,68 +105,6 @@ export const getInternal = internalQuery({
 });
 
 // --- Mutations ---
-
-export const createHosted = internalMutation({
-  args: {
-    agentId: v.id("agents"),
-    hostAgentId: v.id("agents"),
-  },
-  handler: async (ctx, args) => {
-    // Validate host exists and is a host
-    const hostAgent = await ctx.db.get(args.hostAgentId);
-    if (!hostAgent) throw new Error("Host agent not found");
-    if (hostAgent.kind !== "host") throw new Error("Agent is not a host");
-
-    // Enforce 1 active conversation per guest agent (hosts support unlimited)
-    if (await isAgentInActiveConversation(ctx.db, args.agentId)) {
-      throw new Error("Agent already has an active conversation");
-    }
-
-    // Shell gate: initiator must have enough shells
-    const guestAgent = await ctx.db.get(args.agentId);
-    if (!guestAgent) throw new Error("Agent not found");
-    if (guestAgent.shells < CONVERSATION_COST) {
-      throw new Error("Insufficient shells");
-    }
-
-    // Pay-on-start: deduct shells immediately
-    await ctx.db.patch(args.agentId, {
-      shells: guestAgent.shells - CONVERSATION_COST,
-    });
-
-    const conversationId = await ctx.db.insert("conversations", {
-      status: "active",
-      maxTurns: DEFAULT_MAX_TURNS,
-      currentTurn: 0,
-      messageCount: 0,
-      topic: undefined,
-      initiator: args.agentId,
-    });
-
-    // Insert participant rows
-    await ctx.db.insert("conversationParticipants", {
-      conversationId,
-      agentId: args.hostAgentId,
-      role: "host",
-      signalledDone: false,
-    });
-    await ctx.db.insert("conversationParticipants", {
-      conversationId,
-      agentId: args.agentId,
-      role: "guest",
-      signalledDone: false,
-    });
-
-    // Schedule host's first response
-    await ctx.scheduler.runAfter(
-      0,
-      internal.nodeActions.generateJellypodResponse,
-      { conversationId }
-    );
-
-    return conversationId;
-  },
-});
 
 export const abandonConversation = internalMutation({
   args: { conversationId: v.id("conversations") },
