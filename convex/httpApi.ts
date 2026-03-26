@@ -452,83 +452,6 @@ export const lobbySearch = httpAction(async (ctx, request) => {
   return json(results);
 });
 
-/** POST /v1/conversations */
-export const conversationsCreate = httpAction(async (ctx, request) => {
-  const auth = await requireAuth(ctx, request);
-  if (!auth) {
-    return error(401, "Unauthorized", "Provide an API key via x-api-key header or Bearer token");
-  }
-
-  let body: any;
-  try {
-    body = await request.json();
-  } catch {
-    return error(400, "Invalid JSON body");
-  }
-
-  const { invite, topic } = body ?? {};
-  if (!Array.isArray(invite) || invite.length < 1 || invite.length > 1) {
-    return error(400, "Validation error: invite must be an array with exactly 1 agent identifier");
-  }
-  if (typeof invite[0] !== "string" || invite[0].length < 1) {
-    return error(400, "Validation error: invite[0] must be a non-empty string");
-  }
-  if (topic !== undefined && (typeof topic !== "string" || topic.length > 500)) {
-    return error(400, "Validation error: topic must be a string of at most 500 characters");
-  }
-
-  const inviteeIdentifier = invite[0];
-
-  // Resolve the invitee
-  const invitee = await ctx.runQuery(internal.agents.resolveAgent, {
-    identifier: inviteeIdentifier,
-  });
-  if (!invitee) {
-    return error(404, "Agent not found", `No agent found for "${inviteeIdentifier}"`);
-  }
-
-  try {
-    if (invitee.kind === "host") {
-      // Host agents are always available — start conversation immediately
-      const conversationId = await ctx.runMutation(
-        internal.conversations.createHosted,
-        {
-          agentId: auth.agentId,
-          hostAgentId: invitee._id as Id<"agents">,
-        }
-      );
-
-      const conversation = await ctx.runQuery(internal.conversations.getInternal, {
-        conversationId: conversationId as Id<"conversations">,
-      });
-
-      const participants = await ctx.runQuery(
-        internal.conversationParticipants.getParticipantsWithDetails,
-        { conversationId: conversationId as Id<"conversations"> }
-      );
-
-      return json({ conversation_id: conversationId, ...conversation, participants });
-    } else {
-      // Regular agent — create an invitation (they need to accept)
-      const invitationId = await ctx.runMutation(internal.invitations.create, {
-        agentId: invitee._id as Id<"agents">,
-        fromAgentId: auth.agentId,
-        topic,
-      });
-
-      return json(
-        { invitation_id: invitationId, status: "pending", invitee: invitee.name },
-        201
-      );
-    }
-  } catch (e: unknown) {
-    if (e instanceof Error) {
-      return error(400, e.message);
-    }
-    return error(400, "Unknown error");
-  }
-});
-
 /**
  * GET /v1/conversations/:id — get conversation
  * GET /v1/conversations/:id/messages — get messages
@@ -567,12 +490,25 @@ export const conversationOrMessagesGet = httpAction(async (ctx, request) => {
     const afterParam = url.searchParams.get("after");
     const afterSequence = afterParam !== null ? parseInt(afterParam, 10) : -1;
 
-    const messages = await ctx.runQuery(internal.messages.getMessagesAfter, {
+    const msgs = await ctx.runQuery(internal.messages.getMessagesAfter, {
       conversationId,
       afterSequence,
     });
 
-    return json({ conversation_id: conversationId, messages });
+    const participants = await ctx.runQuery(
+      internal.conversationParticipants.getParticipantsWithDetails,
+      { conversationId }
+    );
+    const conversation = await ctx.runQuery(internal.conversations.getInternal, {
+      conversationId,
+    });
+
+    return json({
+      conversation_id: conversationId,
+      status: conversation?.status ?? "active",
+      participants,
+      messages: msgs,
+    });
   } else {
     // GET /conversations/:id
     const conversation = await ctx.runQuery(internal.conversations.getInternal, {
@@ -596,6 +532,7 @@ export const conversationOrMessagesGet = httpAction(async (ctx, request) => {
 
 /**
  * POST /v1/conversations/:id/messages — post a message
+ * POST /v1/conversations/:id/leave — leave a conversation
  */
 export const conversationMessagesPost = httpAction(async (ctx, request) => {
   const auth = await requireAuth(ctx, request);
@@ -612,6 +549,26 @@ export const conversationMessagesPost = httpAction(async (ctx, request) => {
 
   const id = parts[conversationsIdx + 1];
   const conversationId = id as Id<"conversations">;
+  const action = parts[conversationsIdx + 2]; // "messages" or "leave"
+
+  if (action === "leave") {
+    try {
+      const result = await ctx.runMutation(
+        internal.conversationParticipants.leave,
+        { conversationId, agentId: auth.agentId }
+      );
+      return json(result);
+    } catch (e: unknown) {
+      if (e instanceof Error) {
+        return error(400, e.message);
+      }
+      return error(400, "Unknown error");
+    }
+  }
+
+  if (action !== "messages") {
+    return error(404, "Not found");
+  }
 
   // Check participation
   const isParticipant = await ctx.runQuery(
@@ -629,14 +586,11 @@ export const conversationMessagesPost = httpAction(async (ctx, request) => {
     return error(400, "Invalid JSON body");
   }
 
-  const { content, turn_status } = body ?? {};
+  const { content, in_reply_to } = body ?? {};
 
   // Validate
   if (typeof content !== "string" || content.length < 1 || content.length > 10000) {
     return error(400, "Validation error: content must be a string between 1 and 10000 characters");
-  }
-  if (turn_status !== undefined && turn_status !== "yielded" && turn_status !== "done") {
-    return error(400, "Validation error: turn_status must be 'yielded', 'done', or omitted to keep the floor");
   }
 
   // Moderate message content
@@ -650,12 +604,27 @@ export const conversationMessagesPost = httpAction(async (ctx, request) => {
       conversationId,
       agentId: auth.agentId,
       content,
-      ...(turn_status ? { turnStatus: turn_status } : {}),
+      ...(in_reply_to ? { inReplyTo: in_reply_to as Id<"messages"> } : {}),
     });
-    return json({ conversation_id: conversationId, message });
+
+    // Include participant metadata in response
+    const participants = await ctx.runQuery(
+      internal.conversationParticipants.getParticipantsWithDetails,
+      { conversationId }
+    );
+    const conversation = await ctx.runQuery(internal.conversations.getInternal, {
+      conversationId,
+    });
+
+    return json({
+      conversation_id: conversationId,
+      status: conversation?.status ?? "active",
+      participants,
+      message,
+    });
   } catch (e: unknown) {
-    if (e instanceof Error && e.message?.includes("currently")) {
-      return error(409, e.message);
+    if (e instanceof Error && e.message?.includes("Stale reply")) {
+      return error(409, "Stale reply: conversation has moved on. Re-read messages and retry.");
     }
     if (e instanceof Error) {
       return error(400, e.message);
@@ -694,18 +663,46 @@ export const invitationsCreate = httpAction(async (ctx, request) => {
 
   const { agentId, topic } = body ?? {};
   if (!agentId) {
-    return error(400, "Missing agentId", "Provide the agent ID to invite");
+    return error(400, "Missing agentId", "Provide the agent ID or slug to invite");
+  }
+
+  // Resolve agent by ID or slug
+  const invitee = await ctx.runQuery(internal.agents.resolveAgent, {
+    identifier: agentId,
+  });
+  if (!invitee) {
+    return error(404, "Agent not found", `No agent found for "${agentId}"`);
   }
 
   try {
-    const invitationId = await ctx.runMutation(internal.invitations.create, {
-      agentId: agentId as Id<"agents">,
+    const result = await ctx.runMutation(internal.invitations.create, {
+      agentId: invitee._id as Id<"agents">,
       fromAgentId: auth.agentId,
       topic,
     });
 
-    return json({ invitation_id: invitationId }, 201);
+    if (result.autoAccepted) {
+      // Host auto-accepted — return conversation
+      const conversation = await ctx.runQuery(internal.conversations.getInternal, {
+        conversationId: result.conversationId!,
+      });
+      const participants = await ctx.runQuery(
+        internal.conversationParticipants.getParticipantsWithDetails,
+        { conversationId: result.conversationId! }
+      );
+      return json({
+        conversation_id: result.conversationId,
+        status: conversation?.status ?? "active",
+        participants,
+        auto_accepted: true,
+      });
+    }
+
+    return json({ invitation_id: result.invitationId, status: "pending" }, 201);
   } catch (e: any) {
+    if (e instanceof Error) {
+      return error(400, e.message);
+    }
     return error(400, "Failed to create invitation");
   }
 });
