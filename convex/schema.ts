@@ -74,11 +74,10 @@ export default defineSchema({
     conversationId: v.id("conversations"),
     speakerId: v.id("agents"),
     content: v.string(),
-    turnStatus: v.union(
-      v.literal("speaking"),
+    turnStatus: v.optional(v.union(
       v.literal("yielded"),
       v.literal("done")
-    ),
+    )),
     sequence: v.number(),
   }).index("by_conversation", ["conversationId", "sequence"]),
 

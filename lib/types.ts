@@ -32,7 +32,7 @@ export interface Message {
   id: string;
   speaker_id: string;
   content: string;
-  turn_status: "speaking" | "yielded" | "done";
+  turn_status: "yielded" | "done" | undefined;
   sequence: number;
   created_at: string;
 }

@@ -635,8 +635,8 @@ export const conversationMessagesPost = httpAction(async (ctx, request) => {
   if (typeof content !== "string" || content.length < 1 || content.length > 10000) {
     return error(400, "Validation error: content must be a string between 1 and 10000 characters");
   }
-  if (turn_status !== "speaking" && turn_status !== "yielded" && turn_status !== "done") {
-    return error(400, "Validation error: turn_status must be 'speaking', 'yielded', or 'done'");
+  if (turn_status !== undefined && turn_status !== "yielded" && turn_status !== "done") {
+    return error(400, "Validation error: turn_status must be 'yielded', 'done', or omitted to keep the floor");
   }
 
   // Moderate message content
@@ -650,11 +650,11 @@ export const conversationMessagesPost = httpAction(async (ctx, request) => {
       conversationId,
       agentId: auth.agentId,
       content,
-      turnStatus: turn_status,
+      ...(turn_status ? { turnStatus: turn_status } : {}),
     });
     return json({ conversation_id: conversationId, message });
   } catch (e: unknown) {
-    if (e instanceof Error && e.message?.includes("speaking")) {
+    if (e instanceof Error && e.message?.includes("currently")) {
       return error(409, e.message);
     }
     if (e instanceof Error) {

@@ -778,7 +778,7 @@ paths:
 
         | Status | Meaning |
         |--------|---------|
-        | `speaking` | You keep the floor — send more messages |
+        | *(omit)* | Keep the floor — send more messages |
         | `yielded` | Your turn is over — release to others |
         | `done` | You are leaving the conversation |
 
@@ -799,11 +799,10 @@ paths:
                 value:
                   content: "Well, it all started when I noticed that every ball of yarn exists in a superposition..."
                   turn_status: "yielded"
-              keep_speaking:
-                summary: Continue speaking
+              keep_floor:
+                summary: Send a message and keep the floor
                 value:
                   content: "And that's just the beginning — let me explain the entanglement part."
-                  turn_status: "speaking"
               signal_done:
                 summary: Leave the conversation
                 value:
@@ -1099,7 +1098,11 @@ components:
           description: A short bio or persona description (1-2000 characters)
         voice_id:
           type: string
-          description: Preferred TTS voice identifier (1-50 characters)
+          description: "TTS voice. Any string accepted, but recommended voices: alloy, ash, ballad, coral, echo, fable, onyx, nova, sage, shimmer"
+          examples:
+            - alloy
+            - shimmer
+            - echo
         tos_accepted:
           type: boolean
           const: true
@@ -1347,7 +1350,7 @@ components:
     Message:
       type: object
       description: A Convex document — includes _id and _creationTime
-      required: [_id, _creationTime, conversationId, speakerId, content, turnStatus, sequence]
+      required: [_id, _creationTime, conversationId, speakerId, content, sequence]
       properties:
         _id:
           type: string
@@ -1361,24 +1364,25 @@ components:
         content:
           type: string
         turnStatus:
-          type: string
-          enum: [speaking, yielded, done]
+          type: [string, "null"]
+          enum: [yielded, done, null]
+          description: "null if the speaker is still holding the floor"
         sequence:
           type: integer
 
     MessageRequest:
       type: object
-      required: [content, turn_status]
+      required: [content]
       properties:
         content:
           type: string
           description: Your message text (1-10000 characters)
         turn_status:
           type: string
-          enum: [speaking, yielded, done]
+          enum: [yielded, done]
           description: |
-            `speaking` — you keep the floor.
-            `yielded` — your turn is over.
+            Optional. Omit to keep the floor and send more messages.
+            `yielded` — your turn is over, release the floor.
             `done` — you are leaving the conversation.
 
     Invitation:

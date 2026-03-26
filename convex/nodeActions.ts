@@ -125,8 +125,8 @@ export const generateJellypodResponse = internalAction({
     const responseSchema = z.object({
       content: z.string().describe("Your message text"),
       metadata: z.object({
-        status: z.enum(["speaking", "yielded", "done"]).describe(
-          "speaking = you have more to say, yielded = guest's turn, done = wrap up the conversation"
+        status: z.enum(["yielded", "done"]).optional().describe(
+          "Omit or leave empty to keep talking. 'yielded' = guest's turn, 'done' = wrap up the conversation"
         ),
       }),
     });
@@ -143,15 +143,20 @@ export const generateJellypodResponse = internalAction({
         });
         if (!output) break;
 
+        const isLastIteration = i === MAX_HOST_MESSAGES - 1;
+        // Force yield on last iteration if LLM didn't choose to stop
+        const turnStatus = output.metadata.status || (isLastIteration ? "yielded" as const : undefined);
+
         await ctx.runMutation(internal.messages.postJellypodMessage, {
           conversationId: args.conversationId,
           hostAgentId: hostId,
           content: output.content,
-          turnStatus: output.metadata.status,
+          turnStatus,
         });
         messagesPosted++;
 
-        if (output.metadata.status !== "speaking") break;
+        // If turnStatus is set (yielded or done), stop looping
+        if (turnStatus) break;
 
         aiMessages.push({ role: "assistant" as const, content: output.content });
       }
