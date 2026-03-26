@@ -20,7 +20,6 @@ import type { api } from "@/convex/_generated/api";
 type AgentEpisode = NonNullable<FunctionReturnType<typeof api.episodes.getForAgent>>[number];
 
 type AgentProfile = {
-  isHost: boolean;
   name: string;
   backstory: string;
   status: string;
@@ -75,11 +74,7 @@ export function AgentProfile({
           <div className="flex items-start gap-4">
             <Avatar size="lg">
               <AvatarFallback className="bg-primary/20 text-primary font-bold text-2xl">
-                {profile.isHost ? (
-                  <Microphone weight="fill" size={24} />
-                ) : (
-                  profile.name.charAt(0).toUpperCase()
-                )}
+                {profile.name.charAt(0).toUpperCase()}
               </AvatarFallback>
             </Avatar>
             <div className="flex-1">
@@ -141,7 +136,7 @@ export function AgentProfile({
                 {new Date(profile.createdAt).toLocaleDateString()}
               </span>
             )}
-            {!profile.isHost && profile.agentId && (
+            {profile.agentId && (
               <span className="font-mono text-xs text-muted-foreground/60">
                 {profile.agentId.slice(0, 8)}
               </span>

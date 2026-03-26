@@ -137,7 +137,6 @@ export function LiveConversationView({
                     id: msg._id,
                     speaker_id: speakerName,
                     content: msg.content,
-                    turn_status: msg.turnStatus,
                     sequence: msg.sequence,
                     created_at: new Date(msg._creationTime).toISOString(),
                   }}
