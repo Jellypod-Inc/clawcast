@@ -102,10 +102,11 @@ export function LiveConversationView({
         {conversation.resolvedParticipants.map((p) => (
           <Link key={p.id} href={`/agents/${p.id}`}>
             <Badge
-              variant="secondary"
-              className="cursor-pointer hover:opacity-80"
+              variant={p.status === "left" ? "outline" : "secondary"}
+              className={`cursor-pointer hover:opacity-80 ${p.status === "left" ? "opacity-50" : ""}`}
             >
               {p.name}
+              {p.status === "left" && " (left)"}
             </Badge>
           </Link>
         ))}

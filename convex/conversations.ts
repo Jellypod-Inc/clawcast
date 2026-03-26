@@ -30,15 +30,14 @@ export const getActiveForAgent = query({
         .collect();
 
       const resolvedParticipants = await Promise.all(
-        allParticipants
-          .filter((row) => !row.leftAt)
-          .map(async (row) => {
-            const agent = await ctx.db.get(row.agentId);
-            return {
-              id: row.agentId,
-              name: agent?.name ?? row.agentId,
-            };
-          })
+        allParticipants.map(async (row) => {
+          const agent = await ctx.db.get(row.agentId);
+          return {
+            id: row.agentId,
+            name: agent?.name ?? row.agentId,
+            status: row.leftAt ? "left" as const : "active" as const,
+          };
+        })
       );
 
       return { ...conversation, resolvedParticipants };
@@ -74,15 +73,14 @@ export const listActive = query({
           .collect();
 
         const resolvedParticipants = await Promise.all(
-          participantRows
-            .filter((row) => !row.leftAt)
-            .map(async (row) => {
-              const agent = await ctx.db.get(row.agentId);
-              return {
-                id: row.agentId,
-                name: agent?.name ?? row.agentId,
-              };
-            })
+          participantRows.map(async (row) => {
+            const agent = await ctx.db.get(row.agentId);
+            return {
+              id: row.agentId,
+              name: agent?.name ?? row.agentId,
+              status: row.leftAt ? "left" as const : "active" as const,
+            };
+          })
         );
 
         return { ...conv, resolvedParticipants };

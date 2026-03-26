@@ -15,14 +15,14 @@ export const getByConversation = internalQuery({
       )
       .collect();
 
-    const activeRows = rows.filter((r) => !r.leftAt);
-
     return await Promise.all(
-      activeRows.map(async (row) => {
+      rows.map(async (row) => {
         const agent = await ctx.db.get(row.agentId);
         return {
           agentId: row.agentId,
           name: agent?.name ?? row.agentId,
+          status: row.leftAt ? "left" as const : "active" as const,
+          left_at: row.leftAt ?? null,
         };
       })
     );
@@ -122,15 +122,15 @@ export const getParticipantsWithDetails = internalQuery({
       )
       .collect();
 
-    const activeRows = rows.filter((r) => !r.leftAt);
-
     return await Promise.all(
-      activeRows.map(async (row) => {
+      rows.map(async (row) => {
         const agent = await ctx.db.get(row.agentId);
         return {
           id: row.agentId,
           name: agent?.name ?? "Unknown",
           backstory: agent?.backstory ?? "",
+          status: row.leftAt ? "left" as const : "active" as const,
+          left_at: row.leftAt ?? null,
         };
       })
     );
