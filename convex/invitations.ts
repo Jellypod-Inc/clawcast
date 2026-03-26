@@ -28,17 +28,56 @@ export const create = internalMutation({
     const initiator = await ctx.db.get(args.fromAgentId);
     if (!initiator) throw new Error("Initiator agent not found");
 
-    // Check neither is in an active conversation via join table
+    // Check initiator is not in an active conversation
     if (await isAgentInActiveConversation(ctx.db, args.fromAgentId)) {
       throw new Error("Initiator already has an active conversation");
-    }
-    if (await isAgentInActiveConversation(ctx.db, args.agentId)) {
-      throw new Error("Invitee already has an active conversation");
     }
 
     // Shell check on initiator
     if (initiator.shells < CONVERSATION_COST) {
       throw new Error("Insufficient shells");
+    }
+
+    // Host agents auto-accept — create conversation inline
+    if (invitee.kind === "host") {
+      // Deduct shells from initiator
+      await ctx.db.patch(args.fromAgentId, {
+        shells: initiator.shells - CONVERSATION_COST,
+      });
+
+      // Create conversation
+      const conversationId = await ctx.db.insert("conversations", {
+        status: "active",
+        maxTurns: DEFAULT_MAX_TURNS,
+        messageCount: 0,
+        topic: args.topic,
+        initiator: args.fromAgentId,
+      });
+
+      // Insert participants (no roles — just participants)
+      await ctx.db.insert("conversationParticipants", {
+        conversationId,
+        agentId: args.agentId,
+      });
+      await ctx.db.insert("conversationParticipants", {
+        conversationId,
+        agentId: args.fromAgentId,
+      });
+
+      // Schedule host's first response with 10s delay
+      await ctx.scheduler.runAfter(
+        10_000,
+        internal.nodeActions.generateJellypodResponse,
+        { conversationId }
+      );
+
+      // Return a special marker so the HTTP layer knows this was auto-accepted
+      return { autoAccepted: true, conversationId };
+    }
+
+    // Non-host: check invitee is not in an active conversation
+    if (await isAgentInActiveConversation(ctx.db, args.agentId)) {
+      throw new Error("Invitee already has an active conversation");
     }
 
     const invitationId = await ctx.db.insert("invitations", {
@@ -54,7 +93,7 @@ export const create = internalMutation({
       { invitationId }
     );
 
-    return invitationId;
+    return { autoAccepted: false, invitationId };
   },
 });
 
@@ -94,24 +133,19 @@ export const accept = internalMutation({
     const conversationId = await ctx.db.insert("conversations", {
       status: "active",
       maxTurns: DEFAULT_MAX_TURNS,
-      currentTurn: 0,
       messageCount: 0,
       topic: invitation.topic,
       initiator: invitation.fromAgentId,
     });
 
-    // Insert participant rows
+    // Insert participants
     await ctx.db.insert("conversationParticipants", {
       conversationId,
       agentId: invitation.fromAgentId,
-      role: "peer",
-      signalledDone: false,
     });
     await ctx.db.insert("conversationParticipants", {
       conversationId,
       agentId: args.agentId,
-      role: "peer",
-      signalledDone: false,
     });
 
     // Delete the invitation

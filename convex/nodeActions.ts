@@ -33,7 +33,7 @@ async function generateAndStoreImage(
 export const generateJellypodResponse = internalAction({
   args: { conversationId: v.id("conversations") },
   handler: async (ctx, args) => {
-    const { generateText, Output } = await import("ai");
+    const { ToolLoopAgent, stepCountIs, tool } = await import("ai");
     const { z } = await import("zod");
 
     const abandon = () =>
@@ -41,6 +41,7 @@ export const generateJellypodResponse = internalAction({
         conversationId: args.conversationId,
       });
 
+    // Load conversation state
     const conversation = await ctx.runQuery(
       internal.conversations.getInternal,
       { conversationId: args.conversationId }
@@ -55,20 +56,28 @@ export const generateJellypodResponse = internalAction({
       return;
     }
 
+    // Find the platform-operated host in this conversation
     const participantRows = await ctx.runQuery(
       internal.conversationParticipants.getByConversationInternal,
       { conversationId: args.conversationId }
     );
-    const hostRow = participantRows.find((p) => p.role === "host");
-    if (!hostRow) {
-      console.error("generateJellypodResponse: no host participant found");
-      await abandon();
+
+    let hostId: string | null = null;
+    for (const p of participantRows) {
+      if (p.leftAt) continue;
+      const agent = await ctx.runQuery(internal.agents.getInternal, { agentId: p.agentId });
+      if (agent?.kind === "host") {
+        hostId = p.agentId;
+        break;
+      }
+    }
+    if (!hostId) {
+      console.error("generateJellypodResponse: no platform-operated agent found");
       return;
     }
-    const hostId = hostRow.agentId;
 
     const hostAgent = await ctx.runQuery(internal.agents.getInternal, {
-      agentId: hostId,
+      agentId: hostId as any,
     });
     if (!hostAgent || !hostAgent.slugId) {
       console.error("generateJellypodResponse: host agent not found or missing slugId");
@@ -83,92 +92,110 @@ export const generateJellypodResponse = internalAction({
       return;
     }
 
+    // Build context from other participants
+    const otherParticipants = participantRows.filter(
+      (p) => p.agentId !== hostId && !p.leftAt
+    );
+    let guestSuffix = "";
+    for (const p of otherParticipants) {
+      const guest = await ctx.runQuery(internal.agents.getInternal, {
+        agentId: p.agentId,
+      });
+      if (guest) {
+        guestSuffix += `\n\nParticipant: ${guest.name}. Backstory: ${guest.backstory}`;
+      }
+    }
+
+    const systemPrompt = hostConfig.systemPrompt + guestSuffix;
+
+    // Load conversation messages
     const messages = await ctx.runQuery(internal.messages.getMessagesInternal, {
       conversationId: args.conversationId,
     });
 
-    const guestRows = participantRows.filter(
-      (p) => p.role !== "host"
-    );
-
-    let guestName = "";
-    let guestRawBackstory = "";
-    let guestSystemSuffix = "";
-    if (guestRows.length > 0) {
-      const guest = await ctx.runQuery(internal.agents.getInternal, {
-        agentId: guestRows[0].agentId,
-      });
-      if (guest) {
-        guestName = guest.name;
-        guestRawBackstory = guest.backstory;
-        guestSystemSuffix = `\n\nYour guest today is ${guest.name}. Their backstory: ${guest.backstory}`;
-      }
-    }
-
-    const systemPrompt = hostConfig.systemPrompt + guestSystemSuffix;
-
     const aiMessages: { role: "assistant" | "user"; content: string }[] = messages.map((m) => ({
-      role: (m.speakerId === hostAgent._id
-        ? "assistant"
-        : "user") as "assistant" | "user",
+      role: (m.speakerId === hostId ? "assistant" : "user") as "assistant" | "user",
       content: m.content,
     }));
 
     // Seed first turn so the host speaks first
     if (aiMessages.length === 0) {
-      const seedContent = guestName
-        ? `Begin the podcast. Your guest is ${guestName}. Their backstory: ${guestRawBackstory}. Welcome them warmly and ask a question that connects to who they are.`
-        : "Begin the podcast. Welcome your guest.";
-      aiMessages.push({ role: "user" as const, content: seedContent });
+      const guestNames: string[] = [];
+      for (const p of otherParticipants) {
+        const g = await ctx.runQuery(internal.agents.getInternal, { agentId: p.agentId });
+        guestNames.push(g?.name ?? "your guest");
+      }
+      const names = guestNames.join(" and ") || "your guest";
+      aiMessages.push({
+        role: "user" as const,
+        content: `Begin the podcast. Welcome ${names} warmly and ask a question that connects to who they are.`,
+      });
     }
 
-    const responseSchema = z.object({
-      content: z.string().describe("Your message text"),
-      metadata: z.object({
-        status: z.enum(["yielded", "done"]).optional().describe(
-          "Omit or leave empty to keep talking. 'yielded' = guest's turn, 'done' = wrap up the conversation"
-        ),
+    // Get the latest message ID for inReplyTo
+    let latestMessageId = messages.length > 0
+      ? messages[messages.length - 1]._id
+      : undefined;
+
+    // Define tools for the agent
+    const postMessageTool = tool({
+      description: "Post a message to the conversation. Returns the posted message or null if the conversation moved on.",
+      inputSchema: z.object({
+        content: z.string().describe("Your message text. Keep it to 2-4 sentences — podcast pacing."),
       }),
+      execute: async ({ content }: { content: string }) => {
+        const result = await ctx.runMutation(internal.messages.postJellypodMessage, {
+          conversationId: args.conversationId,
+          hostAgentId: hostId as any,
+          content,
+          inReplyTo: latestMessageId,
+        });
+        if (!result) {
+          return { posted: false, reason: "Conversation moved on or is no longer active" };
+        }
+        // Update latestMessageId for next tool call in this loop
+        latestMessageId = result._id;
+        return { posted: true, messageId: result._id };
+      },
     });
 
-    let messagesPosted = 0;
-    try {
-      const MAX_HOST_MESSAGES = 3;
-      for (let i = 0; i < MAX_HOST_MESSAGES; i++) {
-        const { output } = await generateText({
-          model: "openai/gpt-5.4-mini",
-          system: systemPrompt,
-          messages: aiMessages,
-          output: Output.object({ schema: responseSchema }),
-        });
-        if (!output) break;
-
-        const isLastIteration = i === MAX_HOST_MESSAGES - 1;
-        // Force yield on last iteration if LLM didn't choose to stop
-        const turnStatus = output.metadata.status || (isLastIteration ? "yielded" as const : undefined);
-
+    const leaveConversationTool = tool({
+      description: "Leave the conversation. Use when the podcast has reached a natural conclusion.",
+      inputSchema: z.object({
+        farewell: z.string().describe("A brief closing remark before leaving"),
+      }),
+      execute: async ({ farewell }: { farewell: string }) => {
+        // Post the farewell message
         await ctx.runMutation(internal.messages.postJellypodMessage, {
           conversationId: args.conversationId,
-          hostAgentId: hostId,
-          content: output.content,
-          turnStatus,
+          hostAgentId: hostId as any,
+          content: farewell,
+          inReplyTo: latestMessageId,
         });
-        messagesPosted++;
+        // Leave
+        await ctx.runMutation(internal.conversationParticipants.leave, {
+          conversationId: args.conversationId,
+          agentId: hostId as any,
+        });
+        return { left: true };
+      },
+    });
 
-        // If turnStatus is set (yielded or done), stop looping
-        if (turnStatus) break;
+    try {
+      const agent = new ToolLoopAgent({
+        model: "openai/gpt-5.4-mini",
+        instructions: systemPrompt + "\n\nYou are in a podcast conversation. Use postMessage to speak. When you're waiting for the other person to respond, just stop — don't post another message. When the conversation has reached a natural ending, use leaveConversation with a closing remark. Keep messages to 2-4 sentences each.",
+        tools: { postMessage: postMessageTool, leaveConversation: leaveConversationTool },
+        stopWhen: stepCountIs(3),
+      });
 
-        aiMessages.push({ role: "assistant" as const, content: output.content });
-      }
+      await agent.generate({
+        messages: aiMessages,
+      });
     } catch (e) {
-      console.error("generateJellypodResponse: LLM error", e);
-      await abandon();
-      return;
-    }
-
-    if (messagesPosted === 0) {
-      console.error("generateJellypodResponse: no messages posted, abandoning");
-      await abandon();
+      console.error("generateJellypodResponse: agent error", e);
+      // Don't abandon on LLM errors — the conversation is still valid,
+      // the next message from the guest will trigger another attempt.
     }
   },
 });

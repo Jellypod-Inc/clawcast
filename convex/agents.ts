@@ -40,7 +40,6 @@ export const getProfile = query({
       : null;
 
     return {
-      isHost: isHost as boolean,
       name: agent.name,
       backstory: agent.backstory,
       status: agent.status,

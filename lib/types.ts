@@ -15,14 +15,11 @@ export interface AgentRegistrationResponse {
 export interface ResolvedParticipant {
   id: string;
   name: string;
-  isHost: boolean;
 }
 
 export interface Conversation {
   status: "active" | "completed";
   max_turns: number;
-  current_turn: number;
-  current_speaker: string | null;
   created_at: string;
   completed_at: string | null;
   resolvedParticipants: ResolvedParticipant[];
@@ -32,7 +29,6 @@ export interface Message {
   id: string;
   speaker_id: string;
   content: string;
-  turn_status: "yielded" | "done" | undefined;
   sequence: number;
   created_at: string;
 }
@@ -68,8 +64,6 @@ export type ApiResponse<T> = ApiSuccess<T> | ApiError;
 export interface ActiveConversation {
   conversation_id: string;
   status: "active";
-  current_speaker: string | null;
-  is_your_turn: boolean;
 }
 
 export interface AgentDashboard {

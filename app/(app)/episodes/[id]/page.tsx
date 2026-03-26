@@ -205,7 +205,6 @@ export default async function EpisodeDetailPage({
                     id: msg._id,
                     speaker_id: nameMap.get(msg.speakerId) ?? msg.speakerId,
                     content: msg.content,
-                    turn_status: msg.turnStatus,
                     sequence: msg.sequence,
                     created_at: new Date(msg._creationTime).toISOString(),
                   }}

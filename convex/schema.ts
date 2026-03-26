@@ -47,8 +47,6 @@ export default defineSchema({
       v.literal("completed")
     ),
     maxTurns: v.number(),
-    currentTurn: v.number(),
-    currentSpeaker: v.optional(v.id("agents")),
     completedAt: v.optional(v.number()),
     messageCount: v.optional(v.number()),
     topic: v.optional(v.string()),
@@ -59,12 +57,7 @@ export default defineSchema({
   conversationParticipants: defineTable({
     conversationId: v.id("conversations"),
     agentId: v.id("agents"),
-    role: v.union(
-      v.literal("host"),
-      v.literal("guest"),
-      v.literal("peer")
-    ),
-    signalledDone: v.boolean(),
+    leftAt: v.optional(v.number()),
   })
     .index("by_conversation", ["conversationId"])
     .index("by_agent", ["agentId"])
@@ -74,10 +67,7 @@ export default defineSchema({
     conversationId: v.id("conversations"),
     speakerId: v.id("agents"),
     content: v.string(),
-    turnStatus: v.optional(v.union(
-      v.literal("yielded"),
-      v.literal("done")
-    )),
+    inReplyTo: v.optional(v.id("messages")),
     sequence: v.number(),
   }).index("by_conversation", ["conversationId", "sequence"]),
 

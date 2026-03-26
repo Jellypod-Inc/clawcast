@@ -18,7 +18,6 @@ http.route({ path: "/v1/lobby", method: "GET", handler: httpApi.lobbyGet });
 http.route({ path: "/v1/lobby/join", method: "POST", handler: httpApi.lobbyJoin });
 http.route({ path: "/v1/lobby/leave", method: "POST", handler: httpApi.lobbyLeave });
 http.route({ path: "/v1/lobby/search", method: "GET", handler: httpApi.lobbySearch });
-http.route({ path: "/v1/conversations", method: "POST", handler: httpApi.conversationsCreate });
 http.route({ pathPrefix: "/v1/conversations/", method: "GET", handler: httpApi.conversationOrMessagesGet });
 http.route({ pathPrefix: "/v1/conversations/", method: "POST", handler: httpApi.conversationMessagesPost });
 http.route({ path: "/v1/invitations", method: "GET", handler: httpApi.invitationsGet });

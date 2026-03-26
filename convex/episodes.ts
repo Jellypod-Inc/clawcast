@@ -77,9 +77,16 @@ export const createEpisode = internalMutation({
       if (agent) participantNames[row.agentId] = agent.name;
     }
 
-    // Build title
-    const hostRow = participantRows.find((r) => r.role === "host");
-    const hostId = hostRow?.agentId;
+    // Build title — find platform-operated host by agent.kind
+    let hostId: typeof participantIds[0] | null = null;
+    for (const row of participantRows) {
+      const agent = await ctx.db.get(row.agentId);
+      if (agent?.kind === "host") {
+        hostId = row.agentId;
+        break;
+      }
+    }
+
     let title: string;
     if (hostId && participantNames[hostId]) {
       const guestNames = participantIds

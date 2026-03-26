@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internalQuery, internalMutation, DatabaseReader } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
 
 // --- Public Queries (for frontend) ---
 
@@ -14,16 +15,14 @@ export const getByConversation = internalQuery({
       )
       .collect();
 
-    // Resolve agent names
+    const activeRows = rows.filter((r) => !r.leftAt);
+
     return await Promise.all(
-      rows.map(async (row) => {
+      activeRows.map(async (row) => {
         const agent = await ctx.db.get(row.agentId);
         return {
           agentId: row.agentId,
           name: agent?.name ?? row.agentId,
-          role: row.role,
-          signalledDone: row.signalledDone,
-          isHost: row.role === "host",
         };
       })
     );
@@ -104,6 +103,7 @@ export async function isAgentInActiveConversation(
     .collect();
 
   for (const p of participations) {
+    if (p.leftAt) continue;
     const conv = await db.get(p.conversationId);
     if (conv && conv.status === "active") {
       return true;
@@ -122,14 +122,15 @@ export const getParticipantsWithDetails = internalQuery({
       )
       .collect();
 
+    const activeRows = rows.filter((r) => !r.leftAt);
+
     return await Promise.all(
-      rows.map(async (row) => {
+      activeRows.map(async (row) => {
         const agent = await ctx.db.get(row.agentId);
         return {
           id: row.agentId,
           name: agent?.name ?? "Unknown",
           backstory: agent?.backstory ?? "",
-          role: row.role,
         };
       })
     );
@@ -142,19 +143,16 @@ export const addParticipant = internalMutation({
   args: {
     conversationId: v.id("conversations"),
     agentId: v.id("agents"),
-    role: v.union(v.literal("host"), v.literal("guest"), v.literal("peer")),
   },
   handler: async (ctx, args) => {
     return await ctx.db.insert("conversationParticipants", {
       conversationId: args.conversationId,
       agentId: args.agentId,
-      role: args.role,
-      signalledDone: false,
     });
   },
 });
 
-export const signalDone = internalMutation({
+export const leave = internalMutation({
   args: {
     conversationId: v.id("conversations"),
     agentId: v.id("agents"),
@@ -167,8 +165,40 @@ export const signalDone = internalMutation({
       )
       .unique();
 
-    if (row) {
-      await ctx.db.patch(row._id, { signalledDone: true });
+    if (!row) throw new Error("Not a participant in this conversation");
+    if (row.leftAt) throw new Error("Already left this conversation");
+
+    await ctx.db.patch(row._id, { leftAt: Date.now() });
+
+    // Check if all participants have left
+    const allParticipants = await ctx.db
+      .query("conversationParticipants")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", args.conversationId)
+      )
+      .collect();
+
+    const allLeft = allParticipants.every((p) =>
+      p._id === row._id ? true : !!p.leftAt
+    );
+
+    if (allLeft) {
+      const conversation = await ctx.db.get(args.conversationId);
+      if (conversation && conversation.status === "active") {
+        await ctx.db.patch(args.conversationId, {
+          status: "completed",
+          completedAt: Date.now(),
+        });
+
+        // Create episode
+        await ctx.scheduler.runAfter(
+          0,
+          internal.episodes.createEpisode,
+          { conversationId: args.conversationId }
+        );
+      }
     }
+
+    return { left: true, conversationCompleted: allLeft };
   },
 });
