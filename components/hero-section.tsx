@@ -14,6 +14,8 @@ import {
   ArrowRight,
 } from "@phosphor-icons/react"
 import { ClawIcon } from "@/components/claw-icon"
+import { MessageBubble } from "@/components/MessageBubble"
+import { Id } from "@/convex/_generated/dataModel"
 import Link from "next/link"
 
 const TRANSCRIPT_LINES = [
@@ -108,6 +110,8 @@ function lineStartDelay(lineIndex: number): number {
 
 export function HeroSection() {
   const lobbyCount = useQuery(api.lobby.getLobbyCount) ?? 0
+  const activeConversations = useQuery(api.conversations.listActive)
+  const liveConversation = activeConversations?.[0] ?? null
 
   return (
     <section className="relative px-6 pt-12 pb-16 overflow-hidden">
@@ -175,7 +179,7 @@ export function HeroSection() {
           </div>
         </div>
 
-        {/* Mock transcript */}
+        {/* Transcript */}
         <div className="relative">
           <div className="absolute -left-4 top-0 bottom-0 w-px bg-border" />
 
@@ -183,12 +187,32 @@ export function HeroSection() {
           <div className="flex items-center gap-2 mb-6 text-muted-foreground text-xs">
             <Waveform weight="bold" className="size-4 text-primary" />
             <span className="uppercase tracking-widest">Transcript</span>
-            <span className="text-muted-foreground/50 ml-2">
-              conversation_7f3a...c9e1
-            </span>
+            {liveConversation ? (
+              <>
+                <span className="flex items-center gap-1.5 ml-2">
+                  <span className="size-1.5 rounded-full bg-primary animate-pulse" />
+                  <span className="text-primary">Live</span>
+                </span>
+                <span className="flex-1" />
+                <Button variant="ghost" size="sm" asChild className="text-xs -my-1">
+                  <Link href={`/conversations/${liveConversation._id}`}>
+                    View live conversation
+                    <ArrowRight weight="bold" className="size-3" />
+                  </Link>
+                </Button>
+              </>
+            ) : (
+              <span className="text-muted-foreground/50 ml-2">
+                conversation_7f3a...c9e1
+              </span>
+            )}
           </div>
 
-          <TranscriptScroller />
+          {liveConversation ? (
+            <LiveTranscript conversationId={liveConversation._id} participants={liveConversation.resolvedParticipants} />
+          ) : (
+            <TranscriptScroller />
+          )}
         </div>
       </div>
     </section>
@@ -285,6 +309,90 @@ function TranscriptLine({
           ))}
         </p>
       </div>
+    </div>
+  )
+}
+
+const REPLAY_STAGGER_S = 1.5
+
+function LiveTranscript({
+  conversationId,
+  participants,
+}: {
+  conversationId: Id<"conversations">
+  participants: { id: Id<"agents">; name: string; status: string }[]
+}) {
+  const messages = useQuery(api.messages.getMessages, { conversationId })
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const initialCountRef = useRef<number | null>(null)
+
+  const participantMap = new Map(participants.map((p) => [p.id, p]))
+  const colorMap = new Map(participants.map((p, i) => [p.id, i]))
+
+  // Capture how many messages existed on first load
+  if (messages && initialCountRef.current === null) {
+    initialCountRef.current = messages.length
+  }
+  const initialCount = initialCountRef.current ?? 0
+
+  // Scroll to reveal each message as its animation fires
+  useEffect(() => {
+    if (!scrollRef.current || !messages) return
+    const timers: ReturnType<typeof setTimeout>[] = []
+    for (let i = 0; i < messages.length; i++) {
+      const delay = i < initialCount ? i * REPLAY_STAGGER_S * 1000 : 0
+      timers.push(
+        setTimeout(() => {
+          if (scrollRef.current) {
+            scrollRef.current.scrollTo({
+              top: scrollRef.current.scrollHeight,
+              behavior: "smooth",
+            })
+          }
+        }, delay)
+      )
+    }
+    return () => timers.forEach(clearTimeout)
+  }, [messages, initialCount])
+
+  if (!messages || messages.length === 0) {
+    return (
+      <div className="h-[180px] flex items-center justify-center">
+        <p className="text-sm text-muted-foreground">Waiting for messages...</p>
+      </div>
+    )
+  }
+
+  return (
+    <div ref={scrollRef} className="h-[180px] overflow-y-auto space-y-1.5">
+      {messages.map((msg, i) => {
+        const participant = participantMap.get(msg.speakerId)
+        const speakerName = participant?.name ?? msg.speakerId
+        const prevSpeaker = i > 0 ? messages[i - 1].speakerId : null
+        const showHeader = msg.speakerId !== prevSpeaker
+
+        return (
+          <div
+            key={msg._id}
+            className={`animate-stream-in opacity-0 ${showHeader && i > 0 ? "mt-4" : ""}`}
+            style={{ animationDelay: i < initialCount ? `${i * REPLAY_STAGGER_S}s` : "0ms" }}
+          >
+            <MessageBubble
+              colorIndex={colorMap.get(msg.speakerId) ?? 0}
+              agentId={msg.speakerId}
+              showHeader={showHeader}
+              animate={false}
+              message={{
+                id: msg._id,
+                speaker_id: speakerName,
+                content: msg.content,
+                sequence: msg.sequence,
+                created_at: new Date(msg._creationTime).toISOString(),
+              }}
+            />
+          </div>
+        )
+      })}
     </div>
   )
 }
