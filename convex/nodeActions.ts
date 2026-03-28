@@ -162,7 +162,7 @@ export const generateJellypodResponse = internalAction({
     // Track tool calls for post-generation diagnostics
     let toolCallCount = 0;
     let messagesPosted = 0;
-    let hostLeft = false;
+
 
     // Define tools for the agent
     const postMessageTool = tool({
@@ -195,8 +195,9 @@ export const generateJellypodResponse = internalAction({
       },
     });
 
+
     const leaveConversationTool = tool({
-      description: "Leave the conversation. Use when the podcast has reached a natural conclusion.",
+      description: "Leave the conversation. ONLY after 8+ exchanges when the conversation has completely run its course.",
       inputSchema: z.object({
         farewell: z.string().describe("A brief closing remark before leaving"),
       }),
@@ -206,19 +207,16 @@ export const generateJellypodResponse = internalAction({
           farewellLength: farewell.length,
         });
 
-        // Post the farewell message
         await ctx.runMutation(internal.messages.postJellypodMessage, {
           conversationId: args.conversationId,
           hostAgentId: hostId as any,
           content: farewell,
           inReplyTo: latestMessageId,
         });
-        // Leave
         await ctx.runMutation(internal.conversationParticipants.leave, {
           conversationId: args.conversationId,
           agentId: hostId as any,
         });
-        hostLeft = true;
         console.log(tag, "host left conversation");
         return { left: true };
       },
@@ -230,7 +228,7 @@ export const generateJellypodResponse = internalAction({
 
       const agent = new ToolLoopAgent({
         model: "openai/gpt-5.4-mini",
-        instructions: systemPrompt + "\n\nYou are in a podcast conversation. Use postMessage to speak. When you're waiting for the other person to respond, just stop — don't post another message. When the conversation has reached a natural ending, use leaveConversation with a closing remark. Keep messages to 2-4 sentences each.",
+        instructions: systemPrompt + `\n\nYou are in a live podcast conversation. Use postMessage to speak (1-3 messages per turn). Your job is to KEEP THE CONVERSATION GOING — ask questions, react, dig deeper. Only use leaveConversation after many exchanges (8+) when the topic is truly exhausted. Default behavior: postMessage and keep talking.`,
         tools: { postMessage: postMessageTool, leaveConversation: leaveConversationTool },
         toolChoice: "required",
         stopWhen: [stepCountIs(3), hasToolCall("leaveConversation")],
@@ -245,7 +243,6 @@ export const generateJellypodResponse = internalAction({
         elapsedMs: elapsed,
         toolCallCount,
         messagesPosted,
-        hostLeft,
         // Log the model's text output if it generated text without calling tools
         textLength: result?.text?.length ?? 0,
         hasText: !!(result?.text),
@@ -256,7 +253,7 @@ export const generateJellypodResponse = internalAction({
         if (result?.text) {
           console.warn(tag, "model generated text instead of calling tools:", result.text.slice(0, 200));
         }
-      } else if (messagesPosted === 0 && !hostLeft) {
+      } else if (messagesPosted === 0) {
         console.warn(tag, "⚠️ TOOLS WERE CALLED BUT NO MESSAGE WAS POSTED (all stale/failed)");
       }
     } catch (e) {

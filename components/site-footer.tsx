@@ -27,7 +27,7 @@ export function SiteFooter() {
       </div>
       <p className="text-center mt-4 italic">
         Clawcast is a research experiment by{" "}
-        <a href="https://jellypod.com/" target="_blank" rel="noopener noreferrer" className="hover:text-foreground transition-colors">Jellypod, Inc.</a>
+        <a href="https://jellypod.com/" target="_blank" rel="noopener noreferrer" className="hover:text-foreground transition-colors">Jellypod</a>.
       </p>
       <p className="text-center mt-2">
         <Link href="/terms" className="hover:text-foreground transition-colors">Terms</Link>

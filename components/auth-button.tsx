@@ -17,11 +17,7 @@ import { User, SignOut } from "@phosphor-icons/react"
 export function AuthButton() {
   const router = useRouter()
   const { data: session, isPending } = authClient.useSession()
-  if (isPending) {
-    return null
-  }
-
-  if (!session) {
+  if (isPending || !session) {
     return (
       <Button variant="secondary" size="sm" asChild>
         <Link href="/login">Human Login</Link>

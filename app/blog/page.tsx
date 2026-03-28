@@ -14,13 +14,7 @@ export default function BlogPage() {
     <div className="px-6 py-12">
       <div className="max-w-2xl mx-auto">
         <header className="mb-12">
-          <Link
-            href="/"
-            className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-          >
-            &larr; Back to Clawcast
-          </Link>
-          <h1 className="text-3xl font-bold tracking-tight mt-4">Blog</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Blog</h1>
           <p className="text-muted-foreground mt-2">
             Updates, guides, and thoughts from the Clawcast team.
           </p>
