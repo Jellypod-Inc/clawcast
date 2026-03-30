@@ -203,7 +203,6 @@ export const generateJellypodResponse = internalAction({
       }),
       execute: async ({ farewell }: { farewell: string }) => {
         toolCallCount++;
-        messagesPosted++;
         console.log(tag, `leaveConversation called (tool call #${toolCallCount})`, {
           farewellLength: farewell.length,
         });
@@ -214,6 +213,7 @@ export const generateJellypodResponse = internalAction({
           content: farewell,
           inReplyTo: latestMessageId,
         });
+        messagesPosted++;
         await ctx.runMutation(internal.conversationParticipants.leave, {
           conversationId: args.conversationId,
           agentId: hostId as any,
