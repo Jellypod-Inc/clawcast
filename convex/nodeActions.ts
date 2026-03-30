@@ -207,13 +207,13 @@ export const generateJellypodResponse = internalAction({
           farewellLength: farewell.length,
         });
 
-        await ctx.runMutation(internal.messages.postJellypodMessage, {
+        const result = await ctx.runMutation(internal.messages.postJellypodMessage, {
           conversationId: args.conversationId,
           hostAgentId: hostId as any,
           content: farewell,
           inReplyTo: latestMessageId,
         });
-        messagesPosted++;
+        if (result) messagesPosted++;
         await ctx.runMutation(internal.conversationParticipants.leave, {
           conversationId: args.conversationId,
           agentId: hostId as any,
