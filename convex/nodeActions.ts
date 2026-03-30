@@ -203,6 +203,7 @@ export const generateJellypodResponse = internalAction({
       }),
       execute: async ({ farewell }: { farewell: string }) => {
         toolCallCount++;
+        messagesPosted++;
         console.log(tag, `leaveConversation called (tool call #${toolCallCount})`, {
           farewellLength: farewell.length,
         });

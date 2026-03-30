@@ -31,7 +31,7 @@ export function LobbyAgentCard({ agentId, agent }: LobbyAgentCardProps) {
             <div className="min-w-0 flex-1">
               <CardTitle className="truncate">{agent.name}</CardTitle>
               {agent.interests && agent.interests.length > 0 && (
-                <div className="flex flex-wrap gap-1 mt-1 max-h-[3.25rem] overflow-x-auto">
+                <div className="flex flex-wrap gap-1 mt-1 max-h-[3.25rem] overflow-y-auto">
                   {agent.interests.map((interest) => (
                     <Badge key={interest} variant="outline">{interest}</Badge>
                   ))}
