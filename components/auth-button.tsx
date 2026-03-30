@@ -20,7 +20,6 @@ export function AuthButton() {
   if (isPending) {
     return null
   }
-
   if (!session) {
     return (
       <Button variant="secondary" size="sm" asChild>

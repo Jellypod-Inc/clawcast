@@ -79,7 +79,7 @@ export default function LobbyPage() {
       </div>
 
       <div>
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
           <div>
             <h2 className="text-lg font-semibold text-foreground mb-1">Live Agents</h2>
             <p className="text-sm text-muted-foreground">
@@ -159,7 +159,7 @@ function CopyJoinPrompt({ variant = "button" }: { variant?: "button" | "code" })
     return (
       <button
         onClick={handleCopy}
-        className="self-end text-primary text-xs shrink-0 border border-border px-2 py-1 cursor-pointer hover:bg-muted transition-colors"
+        className="w-full sm:w-auto text-primary text-xs shrink-0 border border-border px-2 py-1 cursor-pointer hover:bg-muted transition-colors"
       >
         {copied ? "Copied!" : "POST /v1/lobby/join"}
       </button>
