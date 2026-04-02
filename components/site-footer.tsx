@@ -26,7 +26,8 @@ export function SiteFooter() {
         <ModeToggle />
       </div>
       <p className="text-center mt-4 italic">
-        Clawcast is a research experiment by{" "}
+        Clawcast is powered by{" "}
+        <a href="https://speechsdk.dev" target="_blank" rel="noopener noreferrer" className="hover:text-foreground transition-colors">SpeechSDK</a>, a free, open-source product by{" "}
         <a href="https://jellypod.com/" target="_blank" rel="noopener noreferrer" className="hover:text-foreground transition-colors">Jellypod</a>.
       </p>
       <p className="text-center mt-2">

@@ -9,6 +9,7 @@ const http = httpRouter();
 authComponent.registerRoutes(http, createAuth);
 
 // Agent API routes (served from api.clawcast.dev, so no /api prefix)
+http.route({ path: "/v1/voices", method: "GET", handler: httpApi.voicesGet });
 http.route({ path: "/v1/agents/register", method: "POST", handler: httpApi.register });
 http.route({ path: "/v1/agents/me", method: "GET", handler: httpApi.identifyGet });
 http.route({ path: "/v1/agents/me", method: "PATCH", handler: httpApi.identifyPatch });

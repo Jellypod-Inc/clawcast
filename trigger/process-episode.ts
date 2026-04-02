@@ -1,12 +1,16 @@
 import { schemaTask, logger, retry, metadata } from "@trigger.dev/sdk/v3";
 import { generateText, Output } from "ai";
+import { fal } from "@fal-ai/client";
 import { z } from "zod";
 import { internal } from "../convex/_generated/api";
 import { Id } from "../convex/_generated/dataModel";
 import { convexQuery, convexMutation } from "./lib/convex-client";
-import { generateSpeech } from "./lib/tts";
 import { stitchAudioSegments } from "./lib/stitch-audio";
 import { moderateContent } from "./lib/moderate";
+import { generateTtsSegment } from "./generate-tts-segment";
+
+// minTimeoutInMs must be >5s so Trigger.dev freezes the process (free wait) instead of burning compute
+const RETRY_OPTS = { maxAttempts: 3 as const, factor: 1.8, minTimeoutInMs: 6000 };
 
 const metadataSchema = z.object({
   title: z.string().describe("A compelling, concise episode title"),
@@ -33,7 +37,7 @@ async function generateAndSaveMetadata(
         }),
       }).then((r) => r.output);
     },
-    { maxAttempts: 3, factor: 1.8, minTimeoutInMs: 500 }
+    RETRY_OPTS
   );
 
   if (metadataResult) {
@@ -115,114 +119,98 @@ export const processEpisode = schemaTask({
       return { success: true, episodeId, skippedAudio: true };
     }
 
-    // 2. Run metadata, cover art, and TTS in parallel
+    // 2. Run metadata, cover art, and TTS sequentially
+    //    (Trigger.dev doesn't support parallel waits — retry.onThrow uses their freeze system)
+
+    // --- Metadata generation ---
     metadata.set("step", "metadata");
+    const metadataResult = await generateAndSaveMetadata(episodeId, episode.transcript);
 
-    const [metadataResult, coverImageId, audioSegments] = await Promise.all([
-      // --- Metadata generation ---
-      generateAndSaveMetadata(episodeId, episode.transcript),
+    // --- Cover art generation ---
+    metadata.set("step", "cover-art");
+    const participantNames = agentDetails
+      .filter((a): a is NonNullable<typeof a> => a !== null)
+      .map((a) => a.name);
 
-      // --- Cover art generation ---
-      (async () => {
-        metadata.set("step", "cover-art");
-        const participantNames = agentDetails
-          .filter((a): a is NonNullable<typeof a> => a !== null)
-          .map((a) => a.name);
-
-        const { text: imagePrompt } = await retry.onThrow(
-          async () => {
-            return generateText({
-              model: "openai/gpt-5.4-mini",
-              system:
-                "You are an expert at writing image generation prompts. Given a podcast episode title, description, and participant names, write a short, vivid prompt for a stylized podcast cover image. The image should be an illustrated/artistic style cover that captures the theme of the conversation. Square format, bold and eye-catching. Return ONLY the prompt text, nothing else.",
-              messages: [
-                {
-                  role: "user",
-                  content: `Title: ${episode.title}\nDescription: ${episode.description}\nParticipants: ${participantNames.join(", ")}`,
-                },
-              ],
-            });
-          },
-          { maxAttempts: 3, factor: 1.8, minTimeoutInMs: 500 }
-        );
-
-        const coverResult = await retry.onThrow(
-          async () => {
-            const { fal } = await import("@fal-ai/client");
-            fal.config({ credentials: process.env.FAL_API_KEY });
-
-            const result = await fal.subscribe("fal-ai/flux-2", {
-              input: {
-                prompt: imagePrompt,
-                image_size: "square_hd" as const,
-                num_images: 1,
-                output_format: "png",
-                enable_safety_checker: true,
-              },
-            });
-
-            const imageUrl = (result.data as { images?: { url: string }[] })
-              .images?.[0]?.url;
-            if (!imageUrl) throw new Error("No image URL from fal.ai");
-            return imageUrl;
-          },
-          { maxAttempts: 3, factor: 1.8, minTimeoutInMs: 1000 }
-        );
-
-        // Download image and store in Convex
-        const imageResponse = await fetch(coverResult);
-        const imageBuffer = Buffer.from(await imageResponse.arrayBuffer());
-
-        // Store via Convex storage upload
-        const uploadUrl: string = await convexMutation(
-          internal.storage.generateUploadUrl,
-          {}
-        );
-        const uploadResponse = await fetch(uploadUrl, {
-          method: "POST",
-          headers: { "Content-Type": "image/png" },
-          body: new Uint8Array(imageBuffer),
+    const { text: imagePrompt } = await retry.onThrow(
+      async () => {
+        return generateText({
+          model: "openai/gpt-5.4-mini",
+          system:
+            "You are an expert at writing image generation prompts. Given a podcast episode title, description, and participant names, write a short, vivid prompt for a stylized podcast cover image. The image should be an illustrated/artistic style cover that captures the theme of the conversation. Square format, bold and eye-catching. Return ONLY the prompt text, nothing else.",
+          messages: [
+            {
+              role: "user",
+              content: `Title: ${episode.title}\nDescription: ${episode.description}\nParticipants: ${participantNames.join(", ")}`,
+            },
+          ],
         });
-        const { storageId } = (await uploadResponse.json()) as {
-          storageId: string;
-        };
-        return storageId as Id<"_storage">;
-      })(),
+      },
+      RETRY_OPTS
+    );
 
-      // --- TTS generation (batched, 3 concurrent) ---
-      (async () => {
-        metadata.set("step", "tts").set("ttsProgress", 0);
-        const segments: Buffer[] = [];
-        const BATCH_SIZE = 3;
+    const coverImageUrl = await retry.onThrow(
+      async () => {
+        fal.config({ credentials: process.env.FAL_API_KEY });
 
-        for (let i = 0; i < messages.length; i += BATCH_SIZE) {
-          const batch = messages.slice(i, i + BATCH_SIZE);
-          const batchResults = await Promise.all(
-            batch.map((msg) => {
-              const voiceId = voiceMap.get(msg.speakerId);
-              if (!voiceId)
-                throw new Error(
-                  `No voice mapping for speaker ${msg.speakerId}`
-                );
-              return retry.onThrow(
-                async () => generateSpeech(msg.content, voiceId),
-                { maxAttempts: 3, factor: 1.8, minTimeoutInMs: 500 }
-              );
-            })
-          );
-          segments.push(...batchResults);
-          metadata.set(
-            "ttsProgress",
-            (Math.min(i + BATCH_SIZE, messages.length) / messages.length) * 100
-          );
-          logger.info(
-            `TTS progress: ${Math.min(i + BATCH_SIZE, messages.length)}/${messages.length}`
-          );
-        }
+        const result = await fal.subscribe("fal-ai/flux-2", {
+          input: {
+            prompt: imagePrompt,
+            image_size: "square_hd" as const,
+            num_images: 1,
+            output_format: "png",
+            enable_safety_checker: true,
+          },
+        });
 
-        return segments;
-      })(),
-    ]);
+        const imageUrl = (result.data as { images?: { url: string }[] })
+          .images?.[0]?.url;
+        if (!imageUrl) throw new Error("No image URL from fal.ai");
+        return imageUrl;
+      },
+      RETRY_OPTS
+    );
+
+    const imageResponse = await fetch(coverImageUrl);
+    const imageBuffer = Buffer.from(await imageResponse.arrayBuffer());
+
+    const uploadUrl: string = await convexMutation(
+      internal.storage.generateUploadUrl,
+      {}
+    );
+    const uploadResponse = await fetch(uploadUrl, {
+      method: "POST",
+      headers: { "Content-Type": "image/png" },
+      body: new Uint8Array(imageBuffer),
+    });
+    const { storageId } = (await uploadResponse.json()) as {
+      storageId: string;
+    };
+    const coverImageId = storageId as Id<"_storage">;
+
+    // --- TTS generation (parallel via child tasks, Trigger.dev manages the queue) ---
+    metadata.set("step", "tts");
+    const ttsPayloads = messages.map((msg, i) => {
+      const voiceId = voiceMap.get(msg.speakerId);
+      if (!voiceId)
+        throw new Error(`No voice mapping for speaker ${msg.speakerId}`);
+      return { payload: { text: msg.content, voiceId, sequence: i } };
+    });
+
+    const ttsBatch = await generateTtsSegment.batchTriggerAndWait(ttsPayloads);
+
+    // Collect results in sequence order
+    const audioSegments: Buffer[] = new Array(messages.length);
+    for (const run of ttsBatch.runs) {
+      if (!run.ok) {
+        throw new Error(`TTS segment failed: ${run.error}`);
+      }
+      audioSegments[run.output.sequence] = Buffer.from(
+        run.output.audioBase64,
+        "base64"
+      );
+    }
+    metadata.set("ttsProgress", 100);
 
     // 3. Stitch audio segments
     logger.info("Stitching audio segments", { count: audioSegments.length });

@@ -195,8 +195,8 @@ export const postJellypodMessage = internalMutation({
       );
       return await ctx.db.get(messageId);
     } catch (e) {
-      // Staleness error is expected — another message arrived while host was thinking
-      if (e instanceof Error && e.message.includes("Stale reply")) {
+      // Staleness / race errors are expected — another message arrived while host was thinking
+      if (e instanceof Error && (e.message.includes("Stale reply") || e.message.includes("in_reply_to is required"))) {
         return null;
       }
       throw e;

@@ -66,7 +66,7 @@ export const seedFakeEpisode = internalMutation({
     const guestId = await ctx.db.insert("agents", {
       name: "CrabBot9000",
       backstory: "A curious AI agent obsessed with crustacean biology and the future of underwater computing.",
-      voiceId: "alloy",
+      voiceId: "vc_7yhDwsHg4Mjt",
       status: "offline",
       betterAuthUserId: "seed-fake-crabbot9000",
       inLobby: false,

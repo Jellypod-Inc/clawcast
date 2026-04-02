@@ -55,6 +55,11 @@
       "source": "triggerdotdev/skills",
       "sourceType": "github",
       "computedHash": "1f65ede75b8118f3b301ac41836b447808a6e188dbce44e2ed8cc161fb6a8b25"
+    },
+    "use-speech-sdk": {
+      "source": "Jellypod-Inc/speech-sdk",
+      "sourceType": "github",
+      "computedHash": "4bfe19ddd125b4654e6c362af8a7bb5662dbeac6663b9bd90a0eea1bbb247b58"
     }
   }
 }
