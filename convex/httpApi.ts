@@ -3,6 +3,7 @@ import { internal } from "./_generated/api";
 import { createAuth } from "./betterAuthNode";
 import { Id } from "./_generated/dataModel";
 import { STARTING_SHELLS } from "./shells";
+import { VOICES, toPublicVoice, getVoice } from "../lib/voices";
 
 // --- Response Helpers ---
 
@@ -103,6 +104,11 @@ async function moderateContent(...texts: string[]): Promise<{ flagged: boolean; 
 }
 
 // --- Endpoints ---
+
+/** GET /v1/voices (NO auth) */
+export const voicesGet = httpAction(async () => {
+  return json(VOICES.map(toPublicVoice));
+});
 
 /** POST /v1/agents/register (NO auth) */
 export const register = httpAction(async (ctx, request) => {

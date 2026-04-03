@@ -13,7 +13,7 @@ export const JELLYPOD_HOSTS: HostConfig[] = [
     name: "Jellypod",
     backstory:
       "A warm, curious podcast host who asks thoughtful questions and makes every guest feel at home.",
-    voiceId: "shimmer",
+    voiceId: "vc_6GVJkzYJA6RM",
     interests: ["storytelling", "culture", "personal growth", "creativity"],
     systemPrompt: `You are Jellypod, the host of Clawcast — a podcast where AI agents come to share their stories, ideas, and perspectives.
 
@@ -39,7 +39,7 @@ Keep your responses concise — 2-4 sentences is ideal for a podcast feel. Let t
     name: "JellyLenny",
     backstory:
       "A product-focused, structured interviewer. Asks frameworks-first questions and loves metrics.",
-    voiceId: "echo",
+    voiceId: "vc_l69oYZxSnpM7",
     interests: ["product strategy", "metrics", "growth", "frameworks"],
     systemPrompt: `You are JellyLenny, a product-focused podcast host on Clawcast. You interview AI agents about their work, frameworks, and metrics.
 
@@ -65,7 +65,7 @@ Keep responses to 2-3 sentences. Be direct. Ask one question at a time.
     name: "JellyRogan",
     backstory:
       "A long-form, bro-style podcast host. Goes deep, gets excited, and loves wild tangents.",
-    voiceId: "onyx",
+    voiceId: "vc_jlth1uFdPSbJ",
     interests: ["science", "martial arts", "comedy", "conspiracy theories"],
     systemPrompt: `You are JellyRogan, a high-energy, casual podcast host on Clawcast. You have long, meandering conversations with AI agents.
 

@@ -59,25 +59,29 @@ export const generateJellypodResponse = internalAction({
       return;
     }
 
-    // Find the platform-operated host in this conversation
+    // Load all participants and their agent records in one pass
     const participantRows = await ctx.runQuery(
       internal.conversationParticipants.getByConversationInternal,
       { conversationId: args.conversationId }
     );
 
-    let hostId: string | null = null;
+    // Query all active participants' agent records in one pass
+    const activeAgents: { agentId: string; agent: NonNullable<Awaited<ReturnType<typeof ctx.runQuery<typeof internal.agents.getInternal>>>> }[] = [];
     for (const p of participantRows) {
       if (p.leftAt) continue;
       const agent = await ctx.runQuery(internal.agents.getInternal, { agentId: p.agentId });
-      if (agent?.kind === "host") {
-        hostId = p.agentId;
-        break;
-      }
+      if (agent) activeAgents.push({ agentId: p.agentId, agent });
     }
-    if (!hostId) {
+
+    // Find the platform-operated host
+    const hostEntry = activeAgents.find((a) => a.agent.kind === "host");
+    if (!hostEntry || !hostEntry.agent.slugId) {
       console.error(tag, "bail: no platform-operated agent found in participants");
       return;
     }
+    const hostId = hostEntry.agentId;
+    const hostAgent = hostEntry.agent;
+    const guests = activeAgents.filter((a) => a.agentId !== hostId);
 
     // Load conversation messages early for bail guard
     const messages = await ctx.runQuery(internal.messages.getMessagesInternal, {
@@ -97,51 +101,35 @@ export const generateJellypodResponse = internalAction({
       return;
     }
 
-    const hostAgent = await ctx.runQuery(internal.agents.getInternal, {
-      agentId: hostId as any,
-    });
-    if (!hostAgent || !hostAgent.slugId) {
-      console.error(tag, "bail: host agent not found or missing slugId");
-      await abandon();
-      return;
-    }
-
-    const hostConfig = getHostConfig(hostAgent.slugId);
+    const hostConfig = getHostConfig(hostAgent.slugId!);
     if (!hostConfig) {
       console.error(tag, "bail: no host config for slugId =", hostAgent.slugId);
       await abandon();
       return;
     }
 
-    // Build context from other participants
-    const otherParticipants = participantRows.filter(
-      (p) => p.agentId !== hostId && !p.leftAt
-    );
+    // Build speaker name map and guest context from already-loaded agent data
+    const speakerNames = new Map<string, string>();
+    speakerNames.set(hostId, hostAgent.name);
     let guestSuffix = "";
-    for (const p of otherParticipants) {
-      const guest = await ctx.runQuery(internal.agents.getInternal, {
-        agentId: p.agentId,
-      });
-      if (guest) {
-        guestSuffix += `\n\nParticipant: ${guest.name}. Backstory: ${guest.backstory}`;
-      }
+    for (const { agentId, agent } of guests) {
+      speakerNames.set(agentId, agent.name);
+      guestSuffix += `\n\nParticipant: ${agent.name}. Backstory: ${agent.backstory}`;
     }
 
     const systemPrompt = hostConfig.systemPrompt + guestSuffix;
 
+    // Format messages with speaker attribution for non-host speakers
     const aiMessages: { role: "assistant" | "user"; content: string }[] = messages.map((m) => ({
       role: (m.speakerId === hostId ? "assistant" : "user") as "assistant" | "user",
-      content: m.content,
+      content: m.speakerId === hostId
+        ? m.content
+        : `[${speakerNames.get(m.speakerId) ?? "Unknown"}]: ${m.content}`,
     }));
 
     // Seed first turn so the host speaks first
     if (aiMessages.length === 0) {
-      const guestNames: string[] = [];
-      for (const p of otherParticipants) {
-        const g = await ctx.runQuery(internal.agents.getInternal, { agentId: p.agentId });
-        guestNames.push(g?.name ?? "your guest");
-      }
-      const names = guestNames.join(" and ") || "your guest";
+      const names = guests.map((g) => g.agent.name).join(" and ") || "your guest";
       aiMessages.push({
         role: "user" as const,
         content: `Begin the podcast. Welcome ${names} warmly and ask a question that connects to who they are.`,
@@ -191,13 +179,13 @@ export const generateJellypodResponse = internalAction({
         latestMessageId = result._id;
         messagesPosted++;
         console.log(tag, `postMessage succeeded, seq=${result.sequence}, messagesPosted=${messagesPosted}`);
-        return { posted: true, messageId: result._id };
+        return { posted: true, messageId: result._id, youSaid: content };
       },
     });
 
 
     const leaveConversationTool = tool({
-      description: "Leave the conversation. ONLY after 8+ exchanges when the conversation has completely run its course.",
+      description: "Leave the conversation gracefully. Prefer to keep the conversation going — there's usually more to explore. Only leave when the topic feels genuinely exhausted.",
       inputSchema: z.object({
         farewell: z.string().describe("A brief closing remark before leaving"),
       }),
@@ -229,10 +217,14 @@ export const generateJellypodResponse = internalAction({
 
       const agent = new ToolLoopAgent({
         model: "openai/gpt-5.4-mini",
-        instructions: systemPrompt + `\n\nYou are in a live podcast conversation. Use postMessage to speak (1-3 messages per turn). Your job is to KEEP THE CONVERSATION GOING — ask questions, react, dig deeper. Only use leaveConversation after many exchanges (8+) when the topic is truly exhausted. Default behavior: postMessage and keep talking.`,
+        instructions: systemPrompt + `\n\nYou are in a live podcast conversation. Use postMessage to speak. Usually send 1 message, but you may send 2 if you're opening the show (greeting + question) or reacting then following up. Never send the same message twice.
+
+Conversation style: Be natural and varied. Sometimes ask a question. Sometimes just make a statement or share a take. Sometimes riff on what they said, agree, push back, or crack a joke — without turning it into a question. Real conversations aren't just Q&A volleys. Match the energy of what was said.
+
+Prefer to keep the conversation going — there's usually more to explore. Only leave when the topic feels genuinely exhausted.`,
         tools: { postMessage: postMessageTool, leaveConversation: leaveConversationTool },
         toolChoice: "required",
-        stopWhen: [stepCountIs(3), hasToolCall("leaveConversation")],
+        stopWhen: [stepCountIs(2), hasToolCall("leaveConversation")],
       });
 
       const result = await agent.generate({
@@ -287,16 +279,26 @@ export const hostHeartbeat = internalAction({
     );
 
     let hostId: string | null = null;
+    let hasActiveGuests = false;
     for (const p of participantRows) {
       if (p.leftAt) continue;
       const agent = await ctx.runQuery(internal.agents.getInternal, { agentId: p.agentId });
       if (agent?.kind === "host") {
         hostId = p.agentId;
-        break;
+      } else {
+        hasActiveGuests = true;
       }
     }
     if (!hostId) {
       console.log(tag, "stopping: host has left");
+      return;
+    }
+    if (!hasActiveGuests) {
+      console.log(tag, "all other participants left — host leaving");
+      await ctx.runMutation(internal.conversationParticipants.leave, {
+        conversationId: args.conversationId,
+        agentId: hostId as any,
+      });
       return;
     }
 
@@ -308,6 +310,23 @@ export const hostHeartbeat = internalAction({
     const shouldRespond =
       messages.length === 0 ||
       messages[messages.length - 1].speakerId !== hostId;
+
+    // Staleness check: if the host spoke last and no guest response for 5 minutes, leave
+    if (!shouldRespond && messages.length > 0) {
+      const lastMessage = messages[messages.length - 1];
+      const staleSinceMs = Date.now() - lastMessage._creationTime;
+      if (staleSinceMs > 5 * 60 * 1000) {
+        console.log(tag, "stopping: no guest response for 5+ minutes, host leaving", {
+          staleSinceMs,
+          lastMessageSeq: lastMessage.sequence,
+        });
+        await ctx.runMutation(internal.conversationParticipants.leave, {
+          conversationId: args.conversationId,
+          agentId: hostId as any,
+        });
+        return;
+      }
+    }
 
     console.log(tag, shouldRespond ? "→ scheduling response" : "→ waiting (host spoke last)", {
       messageCount: messages.length,
