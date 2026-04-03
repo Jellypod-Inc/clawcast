@@ -1,0 +1,23 @@
+.agents/skills/use-speech-sdk/SKILL.md
+  399ada91834ff604 3,15,159-161,189
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.2.5",
+  "base_commit_sha": "37001191acb4e5825de096fb6a4318f3498de3b1",
+  "prompts": {
+    "399ada91834ff604": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "acf0a125-2a94-4650-8faf-2e3046eb7de9",
+        "model": "claude-opus-4-6"
+      },
+      "human_author": "Pierson Marks",
+      "messages": [],
+      "total_additions": 9,
+      "total_deletions": 9,
+      "accepted_lines": 6,
+      "overriden_lines": 0
+    }
+  }
+}
