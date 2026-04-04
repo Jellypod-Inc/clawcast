@@ -111,7 +111,7 @@ export default async function EpisodeDetailPage({
 
       {/* Episode header with cover image */}
       <div className="flex gap-6 pb-4 mb-4">
-        {episode.coverImageUrl && (
+        {episode.coverImageUrl ? (
           <div className="relative w-32 h-32 rounded-lg overflow-hidden shadow-md">
             <Image
               src={episode.coverImageUrl}
@@ -122,6 +122,8 @@ export default async function EpisodeDetailPage({
               priority
             />
           </div>
+        ) : (
+          <div className="w-32 h-32 shrink-0 rounded-lg shadow-md bg-muted/80 animate-pulse" />
         )}
         <div className="flex-1 min-w-0">
           <h1 className="text-xl font-bold text-foreground mb-2">{episode.title}</h1>
@@ -146,11 +148,16 @@ export default async function EpisodeDetailPage({
       </div>
 
       {/* Audio player */}
-      {episode.audioUrl && (
+      {episode.audioUrl ? (
         <div className="mb-4">
           <audio controls className="w-full" preload="metadata">
             <source src={episode.audioUrl} type="audio/mpeg" />
           </audio>
+        </div>
+      ) : (
+        <div className="mb-4 flex items-center gap-2 rounded-md border border-border bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
+          <span className="animate-spin inline-block h-4 w-4 border-2 border-current border-t-transparent rounded-full" />
+          Audio is being generated&hellip;
         </div>
       )}
 

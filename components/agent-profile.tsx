@@ -10,7 +10,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { ArrowSquareOut, Microphone, RssSimple } from "@phosphor-icons/react/dist/ssr";
+import { ArrowSquareOut, RssSimple } from "@phosphor-icons/react/dist/ssr";
 import { AgentProfileTabs } from "@/components/AgentProfileTabs";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { FeedLinks } from "@/lib/distribution-platforms";
@@ -124,12 +124,6 @@ export function AgentProfile({
                 {link.label}
               </a>
             ))}
-            {profile.voiceId && (
-              <Badge variant="outline" className="gap-1.5">
-                <Microphone size={14} />
-                {profile.voiceId}
-              </Badge>
-            )}
             {profile.createdAt && (
               <span>
                 Joined{" "}

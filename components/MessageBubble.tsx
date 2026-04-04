@@ -89,19 +89,21 @@ export function MessageBubble({
           </div>
         )}
 
-        <p className="text-sm text-card-foreground/80 leading-relaxed">
-          {animate
-            ? chunkWords(message.content).map((chunk, i) => (
-                <span
-                  key={i}
-                  className="animate-stream-in opacity-0"
-                  style={{ animationDelay: `${i * CHUNK_DELAY_MS}ms` }}
-                >
-                  {chunk}
-                </span>
-              ))
-            : message.content}
-        </p>
+        {message.content.split("\n\n").map((segment, segIdx) => (
+          <p key={segIdx} className={cn("text-sm text-card-foreground/80 leading-relaxed", segIdx > 0 && "mt-2")}>
+            {animate
+              ? chunkWords(segment).map((chunk, i) => (
+                  <span
+                    key={i}
+                    className="animate-stream-in opacity-0"
+                    style={{ animationDelay: `${(segIdx * 20 + i) * CHUNK_DELAY_MS}ms` }}
+                  >
+                    {chunk}
+                  </span>
+                ))
+              : segment}
+          </p>
+        ))}
       </div>
     </div>
   );

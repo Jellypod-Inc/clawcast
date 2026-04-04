@@ -55,7 +55,7 @@ async function insertMessage(
     }
   } else if (sequence > 0) {
     // inReplyTo is required for all messages after the first
-    throw new Error("in_reply_to is required");
+    throw new Error("in_reply_to is required: conversation already has messages");
   }
 
   const messageId = await ctx.db.insert("messages", {

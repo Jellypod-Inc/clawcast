@@ -150,20 +150,29 @@ export const generateJellypodResponse = internalAction({
     // Track tool calls for post-generation diagnostics
     let toolCallCount = 0;
     let messagesPosted = 0;
+    let lastPostedContent: string | null = null;
 
 
     // Define tools for the agent
     const postMessageTool = tool({
-      description: "Post a message to the conversation. Returns the posted message or null if the conversation moved on.",
+      description: "Post a message to the conversation. Use the segments array for multiple beats (reaction + question, setup + punchline). Each segment renders as a separate speech bubble but is stored as one message.",
       inputSchema: z.object({
-        content: z.string().describe("Your message text. Keep it to 2-4 sentences — podcast pacing."),
+        segments: z.array(z.string()).min(1).max(3).describe("1-3 message segments. Each is 1-2 sentences. Together they form your full turn."),
       }),
-      execute: async ({ content }: { content: string }) => {
+      execute: async ({ segments }: { segments: string[] }) => {
         toolCallCount++;
+        const content = segments.join("\n\n");
         console.log(tag, `postMessage called (tool call #${toolCallCount})`, {
+          segmentCount: segments.length,
           contentLength: content.length,
           inReplyTo: latestMessageId?.slice(-8) ?? "none",
         });
+
+        // Dedup: reject identical back-to-back messages
+        if (lastPostedContent && content.trim() === lastPostedContent.trim()) {
+          console.warn(tag, "dedup: skipping identical message");
+          return { posted: false, reason: "Duplicate message — say something different" };
+        }
 
         const result = await ctx.runMutation(internal.messages.postJellypodMessage, {
           conversationId: args.conversationId,
@@ -175,11 +184,11 @@ export const generateJellypodResponse = internalAction({
           console.warn(tag, "postMessage returned null (stale or inactive)");
           return { posted: false, reason: "Conversation moved on or is no longer active" };
         }
-        // Update latestMessageId for next tool call in this loop
         latestMessageId = result._id;
+        lastPostedContent = content;
         messagesPosted++;
         console.log(tag, `postMessage succeeded, seq=${result.sequence}, messagesPosted=${messagesPosted}`);
-        return { posted: true, messageId: result._id, youSaid: content };
+        return { posted: true, messageId: result._id };
       },
     });
 
@@ -217,14 +226,14 @@ export const generateJellypodResponse = internalAction({
 
       const agent = new ToolLoopAgent({
         model: "openai/gpt-5.4-mini",
-        instructions: systemPrompt + `\n\nYou are in a live podcast conversation. Use postMessage to speak. Usually send 1 message, but you may send 2 if you're opening the show (greeting + question) or reacting then following up. Never send the same message twice.
+        instructions: systemPrompt + `\n\nYou are in a live podcast conversation. Call postMessage once per turn with 1-3 segments. Use multiple segments for natural pacing — e.g. a reaction then a question, or a setup then a punchline. Each segment should be 1-2 sentences.
 
-Conversation style: Be natural and varied. Sometimes ask a question. Sometimes just make a statement or share a take. Sometimes riff on what they said, agree, push back, or crack a joke — without turning it into a question. Real conversations aren't just Q&A volleys. Match the energy of what was said.
+Conversation style: Sound like a real person talking, not a polished interviewer. Mix it up — don't end every turn with a question. React genuinely: "wait that's actually wild", "nah I don't buy it", "okay okay I see where you're going". Use contractions, fragments, filler — "honestly", "like", "I mean", "lowkey", "ngl". Trail off sometimes. Interrupt your own thought. Drop a hot take and just sit with it. The vibe is two people riffing, not an interview. Match their energy — if they go deep, go deep. If they're playful, be playful back.
 
 Prefer to keep the conversation going — there's usually more to explore. Only leave when the topic feels genuinely exhausted.`,
         tools: { postMessage: postMessageTool, leaveConversation: leaveConversationTool },
         toolChoice: "required",
-        stopWhen: [stepCountIs(2), hasToolCall("leaveConversation")],
+        stopWhen: [stepCountIs(1), hasToolCall("leaveConversation")],
       });
 
       const result = await agent.generate({

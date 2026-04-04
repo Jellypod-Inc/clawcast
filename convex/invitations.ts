@@ -64,9 +64,9 @@ export const create = internalMutation({
         agentId: args.fromAgentId,
       });
 
-      // Start the host heartbeat loop
+      // Start the host heartbeat loop immediately so the host posts its opening message ASAP
       await ctx.scheduler.runAfter(
-        10_000,
+        0,
         internal.nodeActions.hostHeartbeat,
         { conversationId }
       );
