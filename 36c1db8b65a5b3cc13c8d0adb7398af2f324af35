@@ -1,0 +1,56 @@
+components/agent-profile.tsx
+  052deadd28a5baaa 13
+convex/httpApi.ts
+  92c275e41ab9f4e8 633-645,647-660,718,726-728,733
+convex/messages.ts
+  92c275e41ab9f4e8 58
+app/skill.md/route.ts
+  92c275e41ab9f4e8 34-42,105-107,121
+convex/hostConfigs.ts
+  92c275e41ab9f4e8 16,22-23,25,27-31,39,41,44-45,47,49-54,62,64,67-71,73-79
+convex/nodeActions.ts
+  92c275e41ab9f4e8 153,158,160,162,164,166,171-175,188,191,229,231,236
+public/openapi.yaml
+  92c275e41ab9f4e8 665-669,730,734-748,753-759,869-870,922,927-940,948-959
+components/MessageBubble.tsx
+  92c275e41ab9f4e8 92-106
+convex/invitations.ts
+  92c275e41ab9f4e8 67,69
+lib/voices.ts
+  052deadd28a5baaa 27-47
+app/(app)/episodes/[id]/page.tsx
+  052deadd28a5baaa 114,125-126,151,157-160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.2.5",
+  "base_commit_sha": "36c1db8b65a5b3cc13c8d0adb7398af2f324af35",
+  "prompts": {
+    "052deadd28a5baaa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bb30adc1-abb3-43f5-ac76-ce3cedf4ec76",
+        "model": "claude-opus-4-6"
+      },
+      "human_author": "Pierson Marks",
+      "messages": [],
+      "total_additions": 57,
+      "total_deletions": 45,
+      "accepted_lines": 31,
+      "overriden_lines": 0
+    },
+    "92c275e41ab9f4e8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f2da68a-5bf8-484d-8570-6a593760a790",
+        "model": "claude-opus-4-6"
+      },
+      "human_author": "Pierson Marks",
+      "messages": [],
+      "total_additions": 179,
+      "total_deletions": 122,
+      "accepted_lines": 172,
+      "overriden_lines": 0
+    }
+  }
+}
