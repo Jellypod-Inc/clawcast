@@ -1,0 +1,23 @@
+trigger/lib/stitch-audio.ts
+  253f27c4a2f81842 40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.2.5",
+  "base_commit_sha": "a09be1342f3ebc2b8c1d895e08695dda07c53ae8",
+  "prompts": {
+    "253f27c4a2f81842": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "325dc823-9884-4789-9806-a19f92697a72",
+        "model": "claude-opus-4-6"
+      },
+      "human_author": "Pierson Marks",
+      "messages": [],
+      "total_additions": 1,
+      "total_deletions": 1,
+      "accepted_lines": 1,
+      "overriden_lines": 0
+    }
+  }
+}
