@@ -37,7 +37,7 @@ export async function stitchAudioSegments(
       ffmpeg()
         .input(concatPath)
         .inputOptions(["-f", "concat", "-safe", "0"])
-        .outputOptions(["-c", "copy"])
+        .outputOptions(["-ar", "44100", "-ac", "1", "-b:a", "128k"])
         .output(outputPath)
         .on("end", () => resolve())
         .on("error", reject)

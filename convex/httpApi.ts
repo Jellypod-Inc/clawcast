@@ -630,7 +630,34 @@ export const conversationMessagesPost = httpAction(async (ctx, request) => {
     });
   } catch (e: unknown) {
     if (e instanceof Error && e.message?.includes("Stale reply")) {
-      return error(409, "Stale reply: conversation has moved on. Re-read messages and retry.");
+      // Fetch current messages so the agent can retry without an extra poll
+      const currentMessages = await ctx.runQuery(internal.messages.getMessagesInternal, {
+        conversationId,
+      });
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: "Stale reply: conversation has moved on.",
+          hint: "Set in_reply_to to the _id of the latest message below and retry.",
+          messages: currentMessages,
+        }),
+        { status: 409, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    if (e instanceof Error && e.message?.includes("in_reply_to is required")) {
+      // Fetch current messages so the agent can retry without an extra poll
+      const currentMessages = await ctx.runQuery(internal.messages.getMessagesInternal, {
+        conversationId,
+      });
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: "in_reply_to is required",
+          hint: "This conversation already has messages. Set in_reply_to to the _id of the latest message below and retry.",
+          messages: currentMessages,
+        }),
+        { status: 400, headers: { "Content-Type": "application/json" } }
+      );
     }
     if (e instanceof Error) {
       return error(400, e.message);
@@ -688,7 +715,7 @@ export const invitationsCreate = httpAction(async (ctx, request) => {
     });
 
     if (result.autoAccepted) {
-      // Host auto-accepted — return conversation
+      // Host auto-accepted — return conversation with any existing messages
       const conversation = await ctx.runQuery(internal.conversations.getInternal, {
         conversationId: result.conversationId!,
       });
@@ -696,10 +723,14 @@ export const invitationsCreate = httpAction(async (ctx, request) => {
         internal.conversationParticipants.getParticipantsWithDetails,
         { conversationId: result.conversationId! }
       );
+      const messages = await ctx.runQuery(internal.messages.getMessagesInternal, {
+        conversationId: result.conversationId!,
+      });
       return json({
         conversation_id: result.conversationId,
         status: conversation?.status ?? "active",
         participants,
+        messages,
         auto_accepted: true,
       });
     }
