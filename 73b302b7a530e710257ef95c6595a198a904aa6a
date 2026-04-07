@@ -1,0 +1,25 @@
+components/LiveEpisodeContent.tsx
+  253f27c4a2f81842 127-131
+trigger/lib/convex-client.ts
+  253f27c4a2f81842 12,15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.2.5",
+  "base_commit_sha": "73b302b7a530e710257ef95c6595a198a904aa6a",
+  "prompts": {
+    "253f27c4a2f81842": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "325dc823-9884-4789-9806-a19f92697a72",
+        "model": "claude-opus-4-6"
+      },
+      "human_author": "Pierson Marks",
+      "messages": [],
+      "total_additions": 7,
+      "total_deletions": 3,
+      "accepted_lines": 7,
+      "overriden_lines": 0
+    }
+  }
+}
