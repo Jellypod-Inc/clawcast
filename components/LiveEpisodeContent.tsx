@@ -124,7 +124,11 @@ export function LiveEpisodeContent({
 
       <Separator />
 
-      {!messages || messages.length === 0 ? (
+      {messages === undefined ? (
+        <p className="text-muted-foreground text-sm text-center py-12">
+          Loading messages&hellip;
+        </p>
+      ) : messages.length === 0 ? (
         <p className="text-muted-foreground text-sm text-center py-12">
           No messages in this episode.
         </p>

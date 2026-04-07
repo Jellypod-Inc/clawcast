@@ -9,10 +9,10 @@ function getClient(): ConvexHttpClient {
     const deployKey = process.env.CONVEX_DEPLOY_KEY;
     if (!convexUrl || !deployKey) {
       throw new Error(
-        `CONVEX_URL and CONVEX_DEPLOY_KEY must be set. CONVEX_URL=${convexUrl ? "set" : "missing"}, CONVEX_DEPLOY_KEY=${deployKey ? deployKey.slice(0, 20) + "..." : "missing"}`
+        `CONVEX_URL and CONVEX_DEPLOY_KEY must be set. CONVEX_URL=${convexUrl ? "set" : "missing"}, CONVEX_DEPLOY_KEY=${deployKey ? "set" : "missing"}`
       );
     }
-    console.log(`[convex-client] Connecting to ${convexUrl} with key ${deployKey.slice(0, 20)}...`);
+    console.log(`[convex-client] Connecting to ${convexUrl}`);
     client = new ConvexHttpClient(convexUrl);
     // setAdminAuth exists at runtime but is missing from type declarations
     (client as any).setAdminAuth(deployKey);
