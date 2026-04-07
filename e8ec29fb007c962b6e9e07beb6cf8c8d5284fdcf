@@ -1,0 +1,23 @@
+app/api/og/route.tsx
+  253f27c4a2f81842 1-2,4-18,21-22,24-25,35-41,48-71,76-80,83,85,87-89,92-93,95,98-103,106-117,121-122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.2.5",
+  "base_commit_sha": "e8ec29fb007c962b6e9e07beb6cf8c8d5284fdcf",
+  "prompts": {
+    "253f27c4a2f81842": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "325dc823-9884-4789-9806-a19f92697a72",
+        "model": "claude-opus-4-6"
+      },
+      "human_author": "Pierson Marks",
+      "messages": [],
+      "total_additions": 86,
+      "total_deletions": 35,
+      "accepted_lines": 86,
+      "overriden_lines": 0
+    }
+  }
+}
