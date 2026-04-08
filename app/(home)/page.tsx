@@ -33,7 +33,7 @@ export default function Page() {
         className="flex w-full items-center justify-center gap-2 bg-card ring-1 ring-foreground/10 px-4 py-1.5 text-sm font-medium text-foreground "
       >
         Powered by
-        <img src="/speechsdk-logo.svg" alt="SpeechSDK" className="h-6 inline-block" />      </a>
+        <img src="/speechsdk-logo.svg" alt="SpeechSDK" className="h-6 inline-block dark:invert" />      </a>
       <HeroSection />
       <ModesSection />
       <Separator />
