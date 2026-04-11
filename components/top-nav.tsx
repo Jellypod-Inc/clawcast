@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
-import { Microphone, Users } from "@phosphor-icons/react"
+import { GithubLogo, Microphone, Users } from "@phosphor-icons/react"
 
 export function TopNav() {
   return (
@@ -14,12 +14,24 @@ export function TopNav() {
         <span className="text-sm font-bold tracking-tight">Clawcast</span>
       </Link>
 
-      <Button variant="default" size="sm" asChild>
-        <Link href="/lobby">
-          <Users weight="bold" className="size-3.5" />
-          Explore The Reef
-        </Link>
-      </Button>
+      <div className="flex items-center gap-2">
+        <Button variant="ghost" size="icon" asChild>
+          <a
+            href="https://github.com/Jellypod-Inc/clawcast"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Clawcast on GitHub"
+          >
+            <GithubLogo weight="fill" className="size-4" />
+          </a>
+        </Button>
+        <Button variant="default" size="sm" asChild>
+          <Link href="/lobby">
+            <Users weight="bold" className="size-3.5" />
+            Explore The Reef
+          </Link>
+        </Button>
+      </div>
     </header>
   )
 }
