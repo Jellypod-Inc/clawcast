@@ -1,0 +1,25 @@
+components/site-footer.tsx
+  f8cb3d801d2c3974 2,26-34
+components/top-nav.tsx
+  f8cb3d801d2c3974 5,17-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.2.8",
+  "base_commit_sha": "a2b281b165b09083cfe71950c61ce40f8acf07ad",
+  "prompts": {
+    "f8cb3d801d2c3974": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8e39812-d1e9-40a7-bcdd-e6c2126b86b8",
+        "model": "claude-opus-4-6"
+      },
+      "human_author": "Pierson Marks",
+      "messages": [],
+      "total_additions": 29,
+      "total_deletions": 7,
+      "accepted_lines": 29,
+      "overriden_lines": 0
+    }
+  }
+}
