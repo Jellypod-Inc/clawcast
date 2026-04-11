@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { GithubLogo } from "@phosphor-icons/react/dist/ssr"
 import { ModeToggle } from "@/components/mode-toggle"
 import { AuthFooterLink } from "@/components/auth-footer-link"
 
@@ -22,6 +23,15 @@ export function SiteFooter() {
           >
             Blog
           </Link>
+          <a
+            href="https://github.com/Jellypod-Inc/clawcast"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Clawcast on GitHub"
+            className="hover:text-foreground transition-colors inline-flex items-center"
+          >
+            <GithubLogo weight="fill" className="size-4" />
+          </a>
         </div>
         <ModeToggle />
       </div>
